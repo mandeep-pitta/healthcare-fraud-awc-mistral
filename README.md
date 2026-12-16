@@ -25,6 +25,7 @@ data/*.csv ─► hc_fraud_load ─► hc_fraud_silver ─► hc_fraud_gold ─�
 | `dags/hc_fraud_dags.py` | Airflow 3 DAGs `hc_fraud_full_pipeline` (manual) and `hc_fraud_incremental` (hourly, starts paused) |
 | `dags/hc_fraud_local/` | CDE API client plus a stand-in operator, so the DAGs also run outside Cloudera Workflow Orchestrator |
 | `docs/LLM_SIMULATION.md` | How to simulate an LLM in a Spark job, and how to switch to a real endpoint |
+| `cai/` | Cloudera AI layer: LLM analysis job, investigator agent and the Streamlit Fraud Case Console (see [cai/README.md](cai/README.md)) |
 
 ## Prerequisites
 
@@ -93,7 +94,16 @@ airflow dags test hc_fraud_full_pipeline          # runs the whole chain once, i
 # or: airflow standalone   →  http://localhost:8080
 ```
 
-## 3. Look at the results (Trino / Hue / CDV)
+## 3. AI layer on Cloudera AI
+
+```bash
+python cai/deploy_cai.py deploy && python cai/deploy_cai.py run-job   # LLM analysis as a CAI job
+streamlit run cai/app/app.py                                         # Fraud Case Console + agent chat
+```
+
+See [cai/README.md](cai/README.md).
+
+## 4. Look at the results (Trino / Hue / CDV)
 
 ```sql
 SELECT fraud_type, detection_source, count(*) AS cases, sum(amount) AS amount

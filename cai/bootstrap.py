@@ -1,0 +1,127 @@
+"""Bootstrap for Cloudera AI (CAI) workloads that work on the healthcare Iceberg tables through CDE Spark Connect.
+
+get_spark() does, idempotently:
+  1. installs the CDE Spark Connect client (vendor/*.tar.gz in the project) if it is not importable
+  2. writes ~/.cde/config.yaml + ~/.cde/credentials from environment variables (no secrets in project files)
+  3. finds a RUNNING CDE Spark Connect session named $HC_SPARK_SESSION, or creates one and waits for it
+  4. returns a SparkSession connected to it (by session id)
+
+Environment (set as CAI project environment variables):
+  CDE_DE_ENDPOINT, CDE_AWC_ENDPOINT, CDE_AWC_CLIENT_ID, CDE_AWC_CLIENT_SECRET    required
+  HC_SPARK_SESSION (hc-fraud-cai)  HC_CDE_COMPUTE (goes02-cde-cde-compute)  HC_SESSION_TTL (4h0m0s)  HC_VENDOR_DIR
+Locally, an existing ~/.cde/config.yaml + ~/.cde/credentials are used as they are.
+"""
+import glob
+import importlib
+import importlib.util
+import os
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(ROOT, "dags"))          # hc_fraud_local.cde_api (requests-only CDE API client)
+
+SESSION = os.environ.get("HC_SPARK_SESSION", "hc-fraud-cai")
+COMPUTE = os.environ.get("HC_CDE_COMPUTE", "goes02-cde-cde-compute")
+TTL = os.environ.get("HC_SESSION_TTL", "4h0m0s")
+VENDOR = os.environ.get("HC_VENDOR_DIR") or os.path.join(ROOT, "vendor")
+CATALOG_CONF = {"spark.sql.catalog.harmony_catalog.warehouse": "harmonycatalog"}
+# CAI job pods may not be able to write to the project folder or $HOME: keep everything we create under /tmp
+SCRATCH = os.environ.get("HC_SCRATCH", os.path.join(tempfile.gettempdir(), "hc_fraud"))
+PYLIB = os.path.join(SCRATCH, "pylib")
+
+
+def log(msg):
+    print(f"[bootstrap] {msg}", flush=True)
+
+
+def install_clients(extra=()):
+    """Make `cde` + `pyspark.sql.connect` (and optional extra requirements) importable; installs into SCRATCH."""
+    if os.path.isdir(PYLIB) and PYLIB not in sys.path:
+        sys.path.insert(0, PYLIB)
+    try:
+        import cde  # noqa: F401
+        import pyspark.sql.connect  # noqa: F401
+        missing = [r for r in extra if importlib.util.find_spec(r.split(">")[0].split("=")[0].strip()) is None]
+        if not missing:
+            return
+        pkgs = list(missing)
+    except ImportError:
+        pkgs = sorted(glob.glob(os.path.join(VENDOR, "pyspark_client*.tar.gz"))) + \
+            sorted(glob.glob(os.path.join(VENDOR, "cdeconnect*.tar.gz")))
+        if len(pkgs) < 2:
+            raise RuntimeError(f"CDE Spark Connect client tarballs not found in {VENDOR} "
+                               "(download them from CDE > Sessions > Connect tab)")
+        pkgs += list(extra)
+    log(f"installing {[os.path.basename(p) for p in pkgs]} into {PYLIB}")
+    os.makedirs(PYLIB, exist_ok=True)
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check",
+                           "--no-warn-script-location", "--target", PYLIB, *pkgs])
+    if PYLIB not in sys.path:
+        sys.path.insert(0, PYLIB)
+    importlib.invalidate_caches()
+
+
+def write_cde_config():
+    """Create CDE client config from CDE_* env vars when they are set (CAI); use ~/.cde as-is otherwise (laptop)."""
+    need = ["CDE_DE_ENDPOINT", "CDE_AWC_ENDPOINT", "CDE_AWC_CLIENT_ID", "CDE_AWC_CLIENT_SECRET"]
+    if not all(os.environ.get(k) for k in need):
+        if os.path.exists(os.path.expanduser("~/.cde/config.yaml")):
+            return
+        raise RuntimeError(f"set {need} as CAI project environment variables")
+    d = os.path.join(SCRATCH, "cde")
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    os.environ["CDE_CONFIG"] = os.path.join(d, "config.yaml")
+    creds = os.path.join(d, "credentials")
+    with open(creds, "w") as f:
+        f.write(f"[default]\nawc_client_id = {os.environ['CDE_AWC_CLIENT_ID']}\n"
+                f"awc_client_secret = {os.environ['CDE_AWC_CLIENT_SECRET']}\n")
+    os.chmod(creds, 0o600)
+    with open(os.path.join(d, "config.yaml"), "w") as f:
+        f.write(f"credentials-file: {creds}\nde-endpoint: {os.environ['CDE_DE_ENDPOINT'].rstrip('/')}\n"
+                f"awc-endpoint: {os.environ['CDE_AWC_ENDPOINT'].rstrip('/')}\n")
+
+
+def ensure_session(timeout=900):
+    """Return the id of a RUNNING Spark Connect session named SESSION, creating it if needed."""
+    from hc_fraud_local import cde_api
+    t0 = time.time()
+    while True:
+        sessions = cde_api.call("GET", "/sessions", params={"limit": 100}).get("sessions", [])
+        mine = [s for s in sessions if s.get("name") == SESSION]
+        live = [s for s in mine if s.get("status") in ("RUNNING", "STARTING", "PENDING")]
+        running = [s for s in live if s["status"] == "RUNNING"]
+        if running:
+            return running[0]["id"]
+        if not live:
+            log(f"creating CDE Spark Connect session {SESSION} on {COMPUTE} (ttl {TTL})")
+            cde_api.call("POST", "/sessions", json={
+                "name": SESSION, "type": "spark-connect", "computeId": COMPUTE, "ttl": TTL,
+                "description": "Healthcare fraud: CAI agent / app / LLM job",
+                "spark": {"driverCores": 1, "driverMemory": "2g", "executorCores": 1, "executorMemory": "2g",
+                          "numExecutors": 1, "conf": CATALOG_CONF}})
+        elif time.time() - t0 > timeout:
+            raise TimeoutError(f"session {SESSION} not RUNNING after {timeout}s (status {live[0]['status']})")
+        else:
+            log(f"waiting for session {SESSION} ({live[0]['status']})")
+        time.sleep(10)
+
+
+def get_spark():
+    install_clients()
+    write_cde_config()
+    sid = ensure_session()
+    from cde import CDESparkConnectSession
+    spark = CDESparkConnectSession.builder.sessionId(sid).get()
+    spark.conf.set("spark.sql.ansi.enabled", "false")
+    log(f"connected to session {SESSION} ({sid}), Spark {spark.version}")
+    return spark
+
+
+if __name__ == "__main__":
+    s = get_spark()
+    print("healthcare tables:", [r.tableName for r in s.sql("SHOW TABLES IN healthcare").collect()])
+    print("python worker:", s.range(1).selectExpr("1 as x").count())

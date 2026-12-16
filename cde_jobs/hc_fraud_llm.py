@@ -19,6 +19,7 @@ CDE job args (mock):      --mode mock
 CDE job args (endpoint):  --mode endpoint --endpoint-url https://<host>/v1/chat/completions --model <model-id>
                           and job conf  spark.executorEnv.LLM_API_KEY=<token>   (never put keys in args/code)
 Over Spark Connect:       python hc_fraud_llm.py --mode mock --connect mpitta-spark-session
+As a Cloudera AI job:     script cde_jobs/hc_fraud_llm.py, arguments  --mode mock --connect cai
 """
 import argparse
 import time
@@ -53,7 +54,12 @@ LLM_RESULT = T.StructType([
 
 # --------------------------------------------------------------------------- spark
 def get_spark(connect_session=None):
-    if connect_session:
+    if connect_session == "cai":          # Cloudera AI: bootstrap installs the client and ensures a CDE session
+        import os, sys
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "cai"))
+        import bootstrap
+        spark = bootstrap.get_spark()
+    elif connect_session:
         from cde import CDESparkConnectSession
         spark = CDESparkConnectSession.builder.sessionName(connect_session).get()
     else:
