@@ -7,6 +7,7 @@ import streamlit as st
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # cai/
 import bootstrap  # noqa: E402
+import ask_data  # noqa: E402
 import fraud_data as fd  # noqa: E402
 from agent import FraudAgent  # noqa: E402
 
@@ -61,8 +62,8 @@ c[3].metric("High risk", f"{k['high_risk']:,}")
 c[4].metric("Reviewed", f"{k['reviewed']:,}", f"{k['reviewed'] / max(k['cases'], 1):.1%} of cases", delta_color="off")
 c[5].metric("Actioned amount", f"${k['amount_actioned']:,.0f}", f"{k['confirmed'] + k['referred']} claims", delta_color="off")
 
-tab_over, tab_queue, tab_claim, tab_agent, tab_log = st.tabs(
-    ["📊 Overview", "📋 Case queue", "🔎 Claim detail", "🤖 Investigator agent", "🗂️ Review log"])
+tab_over, tab_queue, tab_claim, tab_ask, tab_agent, tab_log = st.tabs(
+    ["📊 Overview", "📋 Case queue", "🔎 Claim detail", "💬 Ask the data", "🤖 Investigator agent", "🗂️ Review log"])
 
 # ---------------------------------------------------------------------- overview
 with tab_over:
@@ -144,6 +145,35 @@ with tab_claim:
                 st.markdown("**Review history**")
                 st.dataframe(pd.DataFrame(d["review_history"]), hide_index=True, width="stretch")
 
+# ---------------------------------------------------------------------- ask the data (text-to-SQL)
+with tab_ask:
+    if not ask_data.configured():
+        st.info("Set SQL_LLM_URL, SQL_LLM_MODEL and SQL_LLM_API_KEY to enable text-to-SQL.")
+    else:
+        st.caption(f"Model: `{os.environ.get('SQL_LLM_MODEL')}` writes Spark SQL over the view `fraud_cases`; "
+                   "only read-only SELECT queries are run.")
+        examples = ["Total flagged amount per state, highest first",
+                    "How many open HIGH risk cases does each specialty have?",
+                    "Flagged claims per month for Upcoding in 2026",
+                    "What share of all claims is flagged for each specialty?"]
+        pick = st.selectbox("Example questions", [""] + examples)
+        question = st.text_input("Question", value=pick, placeholder="Ask anything about the fraud cases…")
+        if st.button("Ask", type="primary") and question:
+            with st.spinner("Writing and running SQL…"):
+                st.session_state["ask_result"] = run(ask_data.ask, question)
+        r = st.session_state.get("ask_result")
+        if r:
+            st.code(r["sql"] or "", language="sql")
+            st.caption(f"{r['latency_ms'] / 1000:.1f}s · {r['tokens']} tokens · attempt {r['attempts']}")
+            if r["error"]:
+                st.error(r["error"])
+            else:
+                df = r["df"]
+                st.dataframe(df, hide_index=True, width="stretch")
+                num = df.select_dtypes("number").columns
+                if len(df.columns) == 2 and len(num) == 1 and 1 < len(df) <= 60:
+                    st.bar_chart(df.set_index(df.columns[0])[num[0]])
+
 # ---------------------------------------------------------------------- agent
 with tab_agent:
     if "agent" not in st.session_state:
@@ -152,7 +182,7 @@ with tab_agent:
     ag = st.session_state.agent
     st.caption(f"Agent brain: **{ag.mode}**"
                + ("" if ag.mode == "endpoint" else " (set LLM_ENDPOINT_URL and LLM_MODEL to use a real model)")
-               + ". Try: *summary* · *top open high risk phantom cases* · *explain C05977* · *profile PR090* · "
+               + ". Try: *flagged amount per state* · *summary* · *top open high risk phantom cases* · *explain C05977* · *profile PR090* · "
                  "*draft an SIU referral for C05977* · *mark C05977 as confirmed fraud*")
     for msg in st.session_state.chat:
         with st.chat_message(msg["role"]):

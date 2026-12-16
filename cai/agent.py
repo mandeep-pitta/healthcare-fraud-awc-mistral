@@ -14,6 +14,7 @@ import os
 import re
 import urllib.request
 
+import ask_data
 import fraud_data as fd
 
 CLAIM_RE = re.compile(r"\bC\d{5}\b", re.I)
@@ -38,6 +39,9 @@ TOOLS = [
      "parameters": {"type": "object", "properties": {"provider_id": {"type": "string"}}, "required": ["provider_id"]}},
     {"name": "draft_siu_referral", "description": "Draft a Special Investigations Unit referral memo for a claim.",
      "parameters": {"type": "object", "properties": {"claim_id": {"type": "string"}}, "required": ["claim_id"]}},
+    {"name": "ask_data", "description": "Answer an analytical question (counts, totals, rankings, trends by "
+     "state/specialty/month...) by generating and running a read-only SQL query.",
+     "parameters": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}},
     {"name": "record_decision", "description": "Record an investigator decision. Only when the user explicitly asks.",
      "parameters": {"type": "object", "properties": {
          "claim_id": {"type": "string"}, "decision": {"type": "string", "enum": fd.DECISIONS},
@@ -69,6 +73,11 @@ class FraudAgent:
             return fd.provider_profile(s, args["provider_id"])
         if name == "draft_siu_referral":
             return {"memo": self._referral_memo(fd.claim_detail(s, args["claim_id"]))}
+        if name == "ask_data":
+            r = ask_data.ask(s, args["question"], max_rows=50)
+            rows = json.loads(r["df"].to_json(orient="records", date_format="iso")) if r["df"] is not None else []
+            return {"sql": r["sql"], "rows": rows, "error": r["error"], "attempts": r["attempts"],
+                    "latency_ms": r["latency_ms"]}
         if name == "record_decision":
             return fd.record_review(s, args["claim_id"], args["decision"], args.get("notes", ""),
                                     reviewer=self.reviewer, source="agent")
@@ -115,16 +124,22 @@ class FraudAgent:
         if provs:
             return [("provider_profile", {"provider_id": provs[0]}),
                     ("find_cases", {"provider_id": provs[0], "limit": 5})]
+        analytical = re.search(r"\b(per|by|each|share|percent|average|avg|trend|month|year|state|specialt\w*|"
+                               r"insurance|compare|distribution|rank|top \d+)\b", t)
+        if ask_data.configured() and (t.startswith(("sql:", "ask:", "query:")) or analytical):
+            return [("ask_data", {"question": re.sub(r"^(sql|ask|query):\s*", "", text, flags=re.I)})]
         if any(w in t for w in ("kpi", "summary", "overview", "how many", "total", "progress", "status")):
             return [("get_kpis", {})]
         if any(w in t for w in ("case", "claim", "show", "list", "top", "riskiest", "worst", "open", "queue")) or ftype or risk:
             return [("find_cases", {"risk_level": risk, "fraud_type": ftype, "limit": 5,
                                     "open_only": "open" in t or "unreviewed" in t})]
+        if ask_data.configured():
+            return [("ask_data", {"question": text})]
         return []
 
     def _compose(self, text, trace):
         if not trace:
-            return ("I can summarise fraud KPIs, find cases (e.g. *top high-risk upcoding cases*), explain a claim "
+            return ("I can answer analytical questions with SQL (*flagged amount per state*), summarise fraud KPIs, find cases (e.g. *top high-risk upcoding cases*), explain a claim "
                     "(*explain C05977*), profile a provider (*profile PR136*), draft an SIU referral "
                     "(*draft a referral for C05977*), or record a decision (*mark C05977 as confirmed fraud*).")
         out = []
@@ -170,6 +185,19 @@ class FraudAgent:
                                f"${r['flagged_amount']:,.0f} flagged of ${r['billed']:,.0f} billed. Mix: {mix}.")
             elif name == "draft_siu_referral":
                 out.append(r["memo"])
+            elif name == "ask_data":
+                if r.get("error"):
+                    out.append(f"I couldn't answer that with SQL ({r['error']}).\n\n```sql\n{r.get('sql') or ''}\n```")
+                else:
+                    rows = r["rows"][:15]
+                    table = ""
+                    if rows:
+                        cols = list(rows[0])
+                        table = ("| " + " | ".join(cols) + " |\n|" + "---|" * len(cols) + "\n" + "\n".join(
+                            "| " + " | ".join(f"{v:,.2f}" if isinstance(v, float) else str(v) for v in x.values())
+                            + " |" for x in rows))
+                    more = f"\n\n_{len(r['rows'])} rows; showing 15._" if len(r["rows"]) > 15 else ""
+                    out.append(f"```sql\n{r['sql']}\n```\n\n{table or 'No rows.'}{more}")
             elif name == "record_decision":
                 out.append(f"Recorded **{r['decision']}** for {r['claim_id']} (review {r['review_id'][:8]}).")
         return "\n\n".join(out)

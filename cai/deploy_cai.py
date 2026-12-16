@@ -3,6 +3,7 @@
 
   python cai/deploy_cai.py deploy        # upload code + client tarballs, set project env, create/update job + app
   python cai/deploy_cai.py run-job [--full-refresh]   # run the LLM analysis job and wait
+  python cai/deploy_cai.py run-ask ["question" ...]   # run the text-to-SQL job (default question set)
   python cai/deploy_cai.py app-status    # print the Fraud Case Console URL and status
 
 Settings (env vars override defaults):
@@ -32,10 +33,18 @@ RUNTIME_MATCH = ("Python 3.14", "PBJ Workbench", "awc/marketplace")
 JOB = {"name": "hc-fraud-llm-analysis", "script": "cai/jobs/run_llm_analysis.py",
        "arguments": "",          # args come from $HC_LLM_ARGS (default "--mode mock --connect cai")
        "cpu": 1, "memory": 2, "timeout": 1800}
+ASK_JOB = {"name": "hc-fraud-ask-data", "script": "cai/jobs/run_ask_data.py", "arguments": "",
+           "cpu": 1, "memory": 2, "timeout": 1800}
+JOBS = [JOB, ASK_JOB]
+SQL_LLM = {"SQL_LLM_URL": os.environ.get("SQL_LLM_URL", "https://goes02-inference-caii.goes02-inference.demos.cloudera-labs.com"
+                          "/namespaces/c00k-goes02-infer-859422-serving-default/endpoints/llama-3-sqlcoder-8b/openai/v1"),
+           "SQL_LLM_MODEL": os.environ.get("SQL_LLM_MODEL", "defog/llama-3-sqlcoder-8b")}
+SQL_LLM_KEY_FILE = os.path.expanduser(os.environ.get("SQL_LLM_API_KEY_FILE", "~/.cai/inference_token"))
 APP = {"name": "Fraud Case Console", "subdomain": "hc-fraud-console", "script": "cai/app/launch.py",
        "description": "Healthcare fraud case queue, LLM explanations, investigator decisions and agent chat",
        "cpu": 1, "memory": 4}
-UPLOAD = (["cai/bootstrap.py", "cai/fraud_data.py", "cai/agent.py", "cai/requirements.txt",
+UPLOAD = (["cai/bootstrap.py", "cai/fraud_data.py", "cai/agent.py", "cai/ask_data.py", "cai/requirements.txt",
+           "cai/jobs/run_ask_data.py", "cai/notebooks/fraud_analysis.ipynb",
            "cai/app/app.py", "cai/app/launch.py", "cai/jobs/run_llm_analysis.py", "cde_jobs/hc_fraud_llm.py",
            "dags/hc_fraud_local/__init__.py", "dags/hc_fraud_local/cde_api.py"])
 
@@ -102,18 +111,21 @@ def deploy():
                 "CDE_AWC_CLIENT_ID": s["client_id"], "CDE_AWC_CLIENT_SECRET": s["client_secret"],
                 "HC_SPARK_SESSION": "hc-fraud-cai", "HC_CDE_COMPUTE": "goes02-cde-cde-compute"})
     env.pop("HC_VENDOR_DIR", None)          # vendor/ is found next to the code
+    env.update(SQL_LLM)
+    if os.path.exists(SQL_LLM_KEY_FILE):
+        env["SQL_LLM_API_KEY"] = open(SQL_LLM_KEY_FILE).read().strip()
     cai("PATCH", f"/projects/{pid}", json={"environment": json.dumps(env)})
-    print(f"[cai] project environment set: {sorted(k for k in env if k.startswith(('CDE_', 'HC_')))}")
+    print(f"[cai] project environment set: {sorted(k for k in env if k.startswith(('CDE_', 'HC_', 'SQL_')))}")
 
-    job = next((j for j in cai("GET", f"/projects/{pid}/jobs", params={"page_size": 100})["jobs"]
-                if j["name"] == JOB["name"]), None)
-    body = {**JOB, "runtime_identifier": rt}
-    if job:
-        cai("PATCH", f"/projects/{pid}/jobs/{job['id']}", json=body)
-        print(f"[cai] updated job {JOB['name']}")
-    else:
-        job = cai("POST", f"/projects/{pid}/jobs", json=body)
-        print(f"[cai] created job {JOB['name']} ({job['id']})")
+    existing = {j["name"]: j for j in cai("GET", f"/projects/{pid}/jobs", params={"page_size": 100})["jobs"]}
+    for spec in JOBS:
+        body = {**spec, "runtime_identifier": rt}
+        if spec["name"] in existing:
+            cai("PATCH", f"/projects/{pid}/jobs/{existing[spec['name']]['id']}", json=body)
+            print(f"[cai] updated job {spec['name']}")
+        else:
+            job = cai("POST", f"/projects/{pid}/jobs", json=body)
+            print(f"[cai] created job {spec['name']} ({job['id']})")
 
     r = requests.get(f"{CAI_URL}/api/v2/projects/{pid}/applications", headers=H, timeout=60)
     if r.status_code == 501:
@@ -139,9 +151,9 @@ def fetch_log(name="hc-fraud-llm-analysis"):
     return r.text if r.ok else f"(log not available: {r.status_code})"
 
 
-def run_job(timeout=1800, env=None):
+def run_job(timeout=1800, env=None, name=JOB["name"]):
     pid = project_id()
-    job = next(j for j in cai("GET", f"/projects/{pid}/jobs", params={"page_size": 100})["jobs"] if j["name"] == JOB["name"])
+    job = next(j for j in cai("GET", f"/projects/{pid}/jobs", params={"page_size": 100})["jobs"] if j["name"] == name)
     run = cai("POST", f"/projects/{pid}/jobs/{job['id']}/runs", json={"environment": env} if env else {})
     print(f"[cai] job run {run['id']} started")
     t0, last = time.time(), None
@@ -153,8 +165,8 @@ def run_job(timeout=1800, env=None):
         if st in ("ENGINE_SUCCEEDED", "ENGINE_FAILED", "ENGINE_STOPPED", "ENGINE_TIMEDOUT"):
             break
         time.sleep(10)
-    lines = [l for l in fetch_log().splitlines() if l.startswith(("[", "=====", "Traceback", "  File", "(log")) or "Error" in l]
-    print("----- job log (key lines) -----\n" + "\n".join(lines[-40:]))
+    lines = [l for l in fetch_log(name).splitlines() if l.startswith(("[", "=====", "Traceback", "  File", "(log")) or "Error" in l]
+    print("----- job log (key lines) -----\n" + "\n".join(lines[-60:]))
     return last
 
 
@@ -182,6 +194,9 @@ if __name__ == "__main__":
         extra = sys.argv[2:]   # e.g. run-job --full-refresh
         env = {"HC_LLM_ARGS": "--mode mock --connect cai " + " ".join(extra)} if extra else None
         sys.exit(0 if run_job(env=env) == "ENGINE_SUCCEEDED" else 1)
+    elif cmd == ["run-ask"]:
+        qs = "||".join(sys.argv[2:])   # optional questions
+        sys.exit(0 if run_job(env={"HC_QUESTIONS": qs} if qs else None, name=ASK_JOB["name"]) == "ENGINE_SUCCEEDED" else 1)
     elif cmd == ["app-status"]:
         sys.exit(0 if app_status() == "APPLICATION_RUNNING" else 1)
     else:

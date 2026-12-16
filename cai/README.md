@@ -15,7 +15,10 @@ CDE pipeline (load → silver → gold) ──► healthcare.* Iceberg tables �
 | `bootstrap.py` | Installs the CDE Spark Connect client from `vendor/`, writes the CDE config from env vars, finds or creates the session `hc-fraud-cai`, and returns a SparkSession |
 | `jobs/run_llm_analysis.py` | CAI job entry point: runs `cde_jobs/hc_fraud_llm.py` and uploads its log to CDE resource `hc_fraud_pipeline/cai_logs/` |
 | `fraud_data.py` | Data layer: KPIs, breakdowns, case queue, claim detail, provider profile, and `record_review` (append-only audit trail) |
-| `agent.py` | Investigator agent with six tools: `get_kpis`, `find_cases`, `get_claim`, `provider_profile`, `draft_siu_referral`, `record_decision` |
+| `ask_data.py` | Text-to-SQL: question → Cloudera AI Inference SQL model → read-only guard → Spark SQL on the session view `fraud_cases` |
+| `notebooks/fraud_analysis.ipynb` | JupyterLab notebook for CAI sessions: connect, ask questions, write your own Spark SQL, use the agent |
+| `jobs/run_ask_data.py` | CAI job `hc-fraud-ask-data`: answers a question set and logs the SQL and results |
+| `agent.py` | Investigator agent with seven tools (`ask_data` plus the six below): `get_kpis`, `find_cases`, `get_claim`, `provider_profile`, `draft_siu_referral`, `record_decision` |
 | `app/app.py`, `app/launch.py` | Streamlit console; `launch.py` is the CAI Application entry point |
 | `deploy_cai.py` | Uploads code and client tarballs, sets the project env, creates the job (and the app where supported), runs the job |
 
@@ -32,6 +35,32 @@ python cai/deploy_cai.py run-job --full-refresh   # re-analyse every flagged cla
 `~/.cai/credentials`. The Spark Connect client tarballs are taken from `HC_VENDOR_SRC`; download them from
 CDE → Sessions → Connect.
 
+## Ask the data (text-to-SQL with Cloudera AI Inference)
+
+Set these in the project environment; `deploy` does it, reading the token from `~/.cai/inference_token`:
+`SQL_LLM_URL` (…/endpoints/llama-3-sqlcoder-8b/openai/v1), `SQL_LLM_MODEL` (`defog/llama-3-sqlcoder-8b`) and
+`SQL_LLM_API_KEY`.
+
+```bash
+python cai/deploy_cai.py run-ask                                   # default question set as a CAI job
+python cai/deploy_cai.py run-ask "Total flagged amount per state"  # your own questions
+python cai/ask_data.py "How many open HIGH risk cases per specialty?"   # locally
+```
+
+In a CAI **JupyterLab (Python 3.14)** session, open `cai/notebooks/fraud_analysis.ipynb`.
+
+How it stays accurate and safe:
+- **One wide view.** The model sees one pre-joined, commented view (`fraud_cases`) plus `gold_fraud_detection` for
+  rates. Against six normalised tables it guessed columns from the wrong table about half the time.
+- **No misleading columns.** The column notes state that every row is already flagged, and the view leaves out the
+  payer `status` column. Otherwise the model filtered on `'Flagged for Review'` and under-counted, for example 240
+  duplicates instead of 364.
+- **Read-only guard.** Only `SELECT`/`WITH` queries run, no DDL/DML keywords are allowed, and only `fraud_cases` and
+  `healthcare.*` may be referenced. Results are capped at 200 rows.
+- **One repair attempt.** A Spark error is sent back to the model together with the valid column list.
+- **Measured:** 5/5 on the default question set in CAI, about 4 s and about 650 tokens per question. Check the SQL
+  for anything you plan to act on.
+
 ## Fraud Case Console
 
 This workbench returns **"Applications are not supported"**, so `deploy` skips the app. Run the console wherever
@@ -45,6 +74,7 @@ caffeinate -i streamlit run cai/app/app.py          # http://localhost:8501
 On a workbench that supports Applications, `deploy` creates **Fraud Case Console** (`cai/app/launch.py`) automatically.
 
 Tabs:
+- **Ask the data:** a plain-English question → the generated SQL, a table and an automatic bar chart.
 - **Overview:** cases by type, risk, month, review status and specialty; top providers.
 - **Case queue:** filter by risk, type, status or search. Selecting a row opens it.
 - **Claim detail:** LLM explanation, evidence JSON, decision form and review history.
