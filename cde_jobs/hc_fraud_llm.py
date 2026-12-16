@@ -22,6 +22,7 @@ Over Spark Connect:       python hc_fraud_llm.py --mode mock --connect mpitta-sp
 As a Cloudera AI job:     script cde_jobs/hc_fraud_llm.py, arguments  --mode mock --connect cai
 """
 import argparse
+import os
 import time
 
 from pyspark.sql import SparkSession, Window as W, functions as F, types as T
@@ -112,7 +113,7 @@ def build_prompts(ev, model_name):
 
 
 # --------------------------------------------------------------------------- 3. the "LLM"
-def make_llm_udf(mode, model, endpoint_url, fail_rate, latency_ms, max_retries, temperature):
+def make_llm_udf(mode, model, endpoint_url, fail_rate, latency_ms, max_retries, temperature, api_key=""):
     """Returns a UDF(prompt, evidence_json) -> LLM_RESULT. Everything inside runs on executors."""
 
     def simulate(evidence_json, prompt, attempt):
@@ -173,7 +174,7 @@ def make_llm_udf(mode, model, endpoint_url, fail_rate, latency_ms, max_retries, 
 
     def call_endpoint(prompt):
         import json, os, urllib.request
-        key = os.environ.get("LLM_API_KEY", "")
+        key = os.environ.get("LLM_API_KEY") or api_key   # executor env wins; else the key shipped with the UDF
         body = json.dumps({"model": model, "temperature": temperature, "max_tokens": 300,
                            "messages": [{"role": "system", "content": SYSTEM_PROMPT},
                                         {"role": "user", "content": prompt}]}).encode()
@@ -212,11 +213,20 @@ def make_llm_udf(mode, model, endpoint_url, fail_rate, latency_ms, max_retries, 
 
 
 # --------------------------------------------------------------------------- 4. write (MERGE)
+def read_api_key(a):
+    """Endpoint token for --mode endpoint: $LLM_API_KEY, else --api-key-file. Sent to the executors inside the UDF."""
+    if os.environ.get("LLM_API_KEY"):
+        return os.environ["LLM_API_KEY"].strip()
+    if a.api_key_file and os.path.exists(os.path.expanduser(a.api_key_file)):
+        return open(os.path.expanduser(a.api_key_file)).read().strip()
+    return ""
+
+
 def write_results(spark, df):
     if not spark.catalog.tableExists(TARGET):
         df.writeTo(TARGET).using("iceberg").tableProperty("format-version", "3").createOrReplace()
         return
-    stg = f"{DB}.stg_fraud_llm_analysis"                       # Spark 4.1: MERGE source must be a table
+    stg = f"{DB}.stg_" + TARGET.split(".")[-1]                       # Spark 4.1: MERGE source must be a table
     df.writeTo(stg).using("iceberg").createOrReplace()
     spark.sql(f"""MERGE INTO {TARGET} t USING {stg} s ON t.claim_id = s.claim_id
                   WHEN MATCHED THEN UPDATE SET *
@@ -224,6 +234,7 @@ def write_results(spark, df):
 
 
 def main():
+    global TARGET
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["mock", "endpoint"], default="mock")
     ap.add_argument("--model", default="mock-llm-fraud-v1")
@@ -237,7 +248,10 @@ def main():
     ap.add_argument("--full-refresh", action="store_true", help="re-run every claim, ignoring unchanged prompts")
     ap.add_argument("--cost-per-1k-tokens", type=float, default=0.002, help="for the cost estimate only")
     ap.add_argument("--connect", default=None, help="CDE Spark Connect session name")
+    ap.add_argument("--target", default=TARGET, help="output table (e.g. healthcare.fraud_llm_analysis_trial)")
+    ap.add_argument("--api-key-file", default=None, help="file holding the endpoint bearer token (driver side)")
     a = ap.parse_args()
+    TARGET = a.target
     if a.mode == "endpoint" and not a.endpoint_url:
         raise SystemExit("--endpoint-url is required with --mode endpoint")
     model = a.model if (a.mode == "endpoint" or a.model != "mock-llm-fraud-v1") else "mock-llm-fraud-v1"
@@ -257,7 +271,8 @@ def main():
     print(f"[llm] flagged claims={total}  to process={n}  skipped (unchanged)={total - n}  mode={a.mode} model={model}")
 
     if n:
-        udf = make_llm_udf(a.mode, model, a.endpoint_url, a.fail_rate, a.latency_ms, a.max_retries, a.temperature)
+        udf = make_llm_udf(a.mode, model, a.endpoint_url, a.fail_rate, a.latency_ms, a.max_retries, a.temperature,
+                           api_key=read_api_key(a))
         res = (todo.repartition(a.parallelism)
                    .withColumn("r", udf("prompt", "evidence_json"))
                    .select("claim_id", "fraud_type", "detection_source", F.col("amount").cast("double").alias("amount"),
