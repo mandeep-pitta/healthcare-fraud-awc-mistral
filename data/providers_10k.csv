@@ -1,0 +1,201 @@
+provider_id,first_name,last_name,specialty,city,state,zip_code
+PR001,Patricia,Jones,Cardiology,Houston,TX,77001
+PR002,Andrew,Martin,Orthopedics,Dallas,TX,75201
+PR003,Sarah,Lewis,Neurology,Phoenix,AZ,85001
+PR004,Michael,Williams,Dermatology,Philadelphia,PA,19101
+PR005,Daniel,Williams,Cardiology,Chicago,IL,60601
+PR006,Kimberly,Ramirez,Radiology,Los Angeles,CA,90001
+PR007,Matthew,Lopez,Radiology,San Diego,CA,92101
+PR008,Steven,Smith,Cardiology,New York,NY,10001
+PR009,Paul,Ramirez,Emergency Medicine,San Antonio,TX,78201
+PR010,Stephanie,Lewis,Surgery,San Jose,CA,95101
+PR011,Anthony,White,Surgery,Columbus,OH,43201
+PR012,Nancy,Gonzalez,Pediatrics,Miami,FL,33101
+PR013,Andrew,Martin,Pediatrics,Detroit,MI,48201
+PR014,Nancy,Rodriguez,Radiology,Atlanta,GA,30301
+PR015,Anthony,Williams,Surgery,Austin,TX,78701
+PR016,Michael,Smith,Dermatology,Seattle,WA,98101
+PR017,Brian,Johnson,Pediatrics,Denver,CO,80201
+PR018,Melissa,Moore,Emergency Medicine,Boston,MA,02101
+PR019,Stephanie,Anderson,Surgery,Nashville,TN,37201
+PR020,Kevin,Sanchez,Surgery,Charlotte,NC,28201
+PR021,Kimberly,Martinez,Radiology,Houston,TX,77001
+PR022,Barbara,Lee,Cardiology,Dallas,TX,75201
+PR023,Christopher,Martin,Surgery,Phoenix,AZ,85001
+PR024,Ashley,Taylor,Cardiology,Philadelphia,PA,19101
+PR025,Sandra,Johnson,Dermatology,Chicago,IL,60601
+PR026,Lisa,Ramirez,Oncology,Los Angeles,CA,90001
+PR027,Melissa,Sanchez,Surgery,San Diego,CA,92101
+PR028,Steven,Clark,Dermatology,New York,NY,10001
+PR029,Michelle,Gonzalez,Primary Care,San Antonio,TX,78201
+PR030,Steven,Rodriguez,Surgery,San Jose,CA,95101
+PR031,Kevin,Gonzalez,Surgery,Columbus,OH,43201
+PR032,Charles,Wilson,Orthopedics,Miami,FL,33101
+PR033,Lisa,Johnson,Neurology,Detroit,MI,48201
+PR034,Susan,Anderson,Pediatrics,Atlanta,GA,30301
+PR035,Daniel,Miller,Pediatrics,Austin,TX,78701
+PR036,Amanda,Williams,Emergency Medicine,Seattle,WA,98101
+PR037,Mark,Jones,Radiology,Denver,CO,80201
+PR038,Emily,Hernandez,Primary Care,Boston,MA,02101
+PR039,Christopher,Lewis,Primary Care,Nashville,TN,37201
+PR040,Donald,Lopez,Neurology,Charlotte,NC,28201
+PR041,Margaret,Williams,Orthopedics,Houston,TX,77001
+PR042,Ashley,Thomas,Surgery,Dallas,TX,75201
+PR043,Christopher,Ramirez,Emergency Medicine,Phoenix,AZ,85001
+PR044,Margaret,Robinson,Emergency Medicine,Philadelphia,PA,19101
+PR045,David,White,Surgery,Chicago,IL,60601
+PR046,Nancy,Jones,Neurology,Los Angeles,CA,90001
+PR047,Sarah,Jackson,Radiology,San Diego,CA,92101
+PR048,Brian,Johnson,Radiology,New York,NY,10001
+PR049,Stephanie,Ramirez,Neurology,San Antonio,TX,78201
+PR050,James,Rodriguez,Primary Care,San Jose,CA,95101
+PR051,Joshua,Garcia,Primary Care,Columbus,OH,43201
+PR052,Sandra,Wilson,Emergency Medicine,Miami,FL,33101
+PR053,Melissa,Taylor,Radiology,Detroit,MI,48201
+PR054,Carol,Martinez,Primary Care,Atlanta,GA,30301
+PR055,William,Sanchez,Surgery,Austin,TX,78701
+PR056,Nancy,Ramirez,Emergency Medicine,Seattle,WA,98101
+PR057,Joseph,Martin,Primary Care,Denver,CO,80201
+PR058,Lisa,White,Primary Care,Boston,MA,02101
+PR059,Mark,Jackson,Oncology,Nashville,TN,37201
+PR060,Richard,Clark,Pediatrics,Charlotte,NC,28201
+PR061,Mary,Jones,Surgery,Houston,TX,77001
+PR062,John,Lopez,Radiology,Dallas,TX,75201
+PR063,Michael,Rodriguez,Dermatology,Phoenix,AZ,85001
+PR064,Charles,Taylor,Surgery,Philadelphia,PA,19101
+PR065,Jennifer,Rodriguez,Pediatrics,Chicago,IL,60601
+PR066,Michelle,Hernandez,Radiology,Los Angeles,CA,90001
+PR067,Michael,Robinson,Neurology,San Diego,CA,92101
+PR068,Elizabeth,Wilson,Primary Care,New York,NY,10001
+PR069,Kimberly,Rodriguez,Emergency Medicine,San Antonio,TX,78201
+PR070,Jennifer,Lee,Cardiology,San Jose,CA,95101
+PR071,Michelle,Jones,Orthopedics,Columbus,OH,43201
+PR072,Deborah,Lewis,Emergency Medicine,Miami,FL,33101
+PR073,Carol,Gonzalez,Oncology,Detroit,MI,48201
+PR074,Jennifer,Clark,Radiology,Atlanta,GA,30301
+PR075,Stephanie,Jackson,Orthopedics,Austin,TX,78701
+PR076,Susan,Gonzalez,Emergency Medicine,Seattle,WA,98101
+PR077,Michelle,Perez,Surgery,Denver,CO,80201
+PR078,Joseph,Brown,Primary Care,Boston,MA,02101
+PR079,Donna,Perez,Cardiology,Nashville,TN,37201
+PR080,John,Lopez,Surgery,Charlotte,NC,28201
+PR081,James,Thompson,Surgery,Houston,TX,77001
+PR082,Carol,Wilson,Dermatology,Dallas,TX,75201
+PR083,Patricia,Perez,Emergency Medicine,Phoenix,AZ,85001
+PR084,Nancy,Lee,Primary Care,Philadelphia,PA,19101
+PR085,Daniel,Gonzalez,Emergency Medicine,Chicago,IL,60601
+PR086,Amanda,Robinson,Dermatology,Los Angeles,CA,90001
+PR087,Joseph,Robinson,Radiology,San Diego,CA,92101
+PR088,James,Miller,Emergency Medicine,New York,NY,10001
+PR089,William,Harris,Surgery,San Antonio,TX,78201
+PR090,Sandra,White,Radiology,San Jose,CA,95101
+PR091,Deborah,Harris,Oncology,Columbus,OH,43201
+PR092,Paul,Brown,Emergency Medicine,Miami,FL,33101
+PR093,Patricia,Clark,Primary Care,Detroit,MI,48201
+PR094,Amanda,Martin,Pediatrics,Atlanta,GA,30301
+PR095,Margaret,Ramirez,Oncology,Austin,TX,78701
+PR096,Daniel,Rodriguez,Oncology,Seattle,WA,98101
+PR097,Ashley,Garcia,Radiology,Denver,CO,80201
+PR098,William,Garcia,Orthopedics,Boston,MA,02101
+PR099,Andrew,Lee,Emergency Medicine,Nashville,TN,37201
+PR100,Margaret,Lee,Pediatrics,Charlotte,NC,28201
+PR101,Margaret,Sanchez,Emergency Medicine,Houston,TX,77001
+PR102,Joseph,Martinez,Oncology,Dallas,TX,75201
+PR103,Elizabeth,Johnson,Emergency Medicine,Phoenix,AZ,85001
+PR104,Joshua,White,Primary Care,Philadelphia,PA,19101
+PR105,George,Brown,Emergency Medicine,Chicago,IL,60601
+PR106,Lisa,Sanchez,Surgery,Los Angeles,CA,90001
+PR107,Melissa,Jones,Orthopedics,San Diego,CA,92101
+PR108,Carol,Anderson,Primary Care,New York,NY,10001
+PR109,Richard,Thompson,Pediatrics,San Antonio,TX,78201
+PR110,Charles,White,Oncology,San Jose,CA,95101
+PR111,Steven,Taylor,Emergency Medicine,Columbus,OH,43201
+PR112,Mark,Martin,Radiology,Miami,FL,33101
+PR113,Melissa,Smith,Dermatology,Detroit,MI,48201
+PR114,Barbara,Wilson,Pediatrics,Atlanta,GA,30301
+PR115,Anthony,Thompson,Oncology,Austin,TX,78701
+PR116,Anthony,Moore,Orthopedics,Seattle,WA,98101
+PR117,Deborah,Thomas,Oncology,Denver,CO,80201
+PR118,Margaret,Williams,Orthopedics,Boston,MA,02101
+PR119,Thomas,Lee,Radiology,Nashville,TN,37201
+PR120,Linda,Clark,Neurology,Charlotte,NC,28201
+PR121,Andrew,Hernandez,Emergency Medicine,Houston,TX,77001
+PR122,Andrew,Moore,Orthopedics,Dallas,TX,75201
+PR123,Sarah,Gonzalez,Pediatrics,Phoenix,AZ,85001
+PR124,Jennifer,Williams,Dermatology,Philadelphia,PA,19101
+PR125,Donna,Robinson,Dermatology,Chicago,IL,60601
+PR126,Susan,Ramirez,Emergency Medicine,Los Angeles,CA,90001
+PR127,Sandra,Ramirez,Dermatology,San Diego,CA,92101
+PR128,Jennifer,Thompson,Radiology,New York,NY,10001
+PR129,Andrew,Perez,Dermatology,San Antonio,TX,78201
+PR130,Paul,Sanchez,Primary Care,San Jose,CA,95101
+PR131,Joshua,Hernandez,Primary Care,Columbus,OH,43201
+PR132,Richard,Jackson,Primary Care,Miami,FL,33101
+PR133,Matthew,Moore,Primary Care,Detroit,MI,48201
+PR134,Joshua,Lopez,Radiology,Atlanta,GA,30301
+PR135,Barbara,Wilson,Oncology,Austin,TX,78701
+PR136,Matthew,Brown,Cardiology,Seattle,WA,98101
+PR137,Deborah,Robinson,Pediatrics,Denver,CO,80201
+PR138,Robert,Robinson,Oncology,Boston,MA,02101
+PR139,Kevin,Jackson,Primary Care,Nashville,TN,37201
+PR140,Steven,Thomas,Primary Care,Charlotte,NC,28201
+PR141,Mary,Anderson,Dermatology,Houston,TX,77001
+PR142,Carol,Anderson,Radiology,Dallas,TX,75201
+PR143,Deborah,Thomas,Surgery,Phoenix,AZ,85001
+PR144,Matthew,Sanchez,Pediatrics,Philadelphia,PA,19101
+PR145,Andrew,Davis,Dermatology,Chicago,IL,60601
+PR146,Karen,Brown,Pediatrics,Los Angeles,CA,90001
+PR147,Donna,Sanchez,Oncology,San Diego,CA,92101
+PR148,Mary,Jones,Surgery,New York,NY,10001
+PR149,Barbara,Harris,Pediatrics,San Antonio,TX,78201
+PR150,Betty,Smith,Orthopedics,San Jose,CA,95101
+PR151,Sarah,Harris,Surgery,Columbus,OH,43201
+PR152,Matthew,Moore,Emergency Medicine,Miami,FL,33101
+PR153,Daniel,White,Orthopedics,Detroit,MI,48201
+PR154,Steven,Jackson,Orthopedics,Atlanta,GA,30301
+PR155,Sandra,Wilson,Emergency Medicine,Austin,TX,78701
+PR156,Emily,Gonzalez,Emergency Medicine,Seattle,WA,98101
+PR157,Jessica,Jones,Surgery,Denver,CO,80201
+PR158,William,Williams,Primary Care,Boston,MA,02101
+PR159,Linda,Ramirez,Neurology,Nashville,TN,37201
+PR160,Timothy,Moore,Primary Care,Charlotte,NC,28201
+PR161,Andrew,Jackson,Surgery,Houston,TX,77001
+PR162,Kimberly,Rodriguez,Orthopedics,Dallas,TX,75201
+PR163,Joshua,Brown,Oncology,Phoenix,AZ,85001
+PR164,William,Anderson,Oncology,Philadelphia,PA,19101
+PR165,Elizabeth,Sanchez,Oncology,Chicago,IL,60601
+PR166,James,Garcia,Cardiology,Los Angeles,CA,90001
+PR167,George,Lopez,Emergency Medicine,San Diego,CA,92101
+PR168,Michael,Miller,Neurology,New York,NY,10001
+PR169,Joshua,Harris,Orthopedics,San Antonio,TX,78201
+PR170,Christopher,Sanchez,Emergency Medicine,San Jose,CA,95101
+PR171,Amanda,White,Pediatrics,Columbus,OH,43201
+PR172,Nancy,Harris,Radiology,Miami,FL,33101
+PR173,Kimberly,Clark,Neurology,Detroit,MI,48201
+PR174,John,Taylor,Cardiology,Atlanta,GA,30301
+PR175,Kevin,Martinez,Dermatology,Austin,TX,78701
+PR176,Paul,Smith,Primary Care,Seattle,WA,98101
+PR177,John,Robinson,Orthopedics,Denver,CO,80201
+PR178,Sarah,Wilson,Surgery,Boston,MA,02101
+PR179,Joseph,Lee,Neurology,Nashville,TN,37201
+PR180,Kenneth,Gonzalez,Emergency Medicine,Charlotte,NC,28201
+PR181,William,Perez,Surgery,Houston,TX,77001
+PR182,Carol,Hernandez,Neurology,Dallas,TX,75201
+PR183,Mary,Taylor,Pediatrics,Phoenix,AZ,85001
+PR184,Daniel,Gonzalez,Orthopedics,Philadelphia,PA,19101
+PR185,John,Moore,Oncology,Chicago,IL,60601
+PR186,Ashley,Taylor,Cardiology,Los Angeles,CA,90001
+PR187,Michael,Anderson,Orthopedics,San Diego,CA,92101
+PR188,Richard,Miller,Emergency Medicine,New York,NY,10001
+PR189,Ashley,White,Pediatrics,San Antonio,TX,78201
+PR190,Jessica,Miller,Orthopedics,San Jose,CA,95101
+PR191,Jennifer,Thompson,Surgery,Columbus,OH,43201
+PR192,Donald,Wilson,Surgery,Miami,FL,33101
+PR193,Sandra,Davis,Radiology,Detroit,MI,48201
+PR194,Elizabeth,Gonzalez,Oncology,Atlanta,GA,30301
+PR195,Margaret,Robinson,Orthopedics,Austin,TX,78701
+PR196,Charles,Williams,Oncology,Seattle,WA,98101
+PR197,John,Brown,Oncology,Denver,CO,80201
+PR198,Linda,Moore,Surgery,Boston,MA,02101
+PR199,Melissa,Harris,Primary Care,Nashville,TN,37201
+PR200,William,Perez,Pediatrics,Charlotte,NC,28201

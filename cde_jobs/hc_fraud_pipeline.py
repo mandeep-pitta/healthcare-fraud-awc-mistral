@@ -4,6 +4,7 @@ Healthcare claims fraud pipeline: CDE Spark jobs (Spark 4.x + Iceberg, default c
 
 The same file runs as a CDE batch job or over a CDE Spark Connect session.
 
+  --step load         data/*.csv (CDE resource or local repo) -> raw healthcare.*_10k (all columns as strings)
   --step silver       raw healthcare.*_10k -> silver_patients / silver_providers / silver_claims
                       (+ silver_claims_rejects, ref_dx_proc_rules)
   --step gold         silver -> gold_fraud_detection (all claims + rule flags)
@@ -16,7 +17,9 @@ Over Spark Connect:  python hc_fraud_pipeline.py --step all --connect mpitta-spa
 As a CDE job:        application file = this script, arguments: --step silver   (or gold / explain / ...)
 """
 import argparse
+import csv
 import datetime as dt
+import os
 import random
 import time
 
@@ -103,6 +106,44 @@ def b(c):   # boolean from True/False/1/0/yes/boolean
 def check(label, actual, expected):
     ok = "OK " if actual == expected else "DIFF"
     print(f"[check] {ok} {label}: actual={actual} expected={expected}")
+
+
+# --------------------------------------------------------------------------- load (raw)
+RESOURCE_NAME = "hc_fraud_pipeline"
+
+
+def find_data_dir(explicit=None):
+    """Locate the CSVs: --data-dir, the mounted CDE resource, or the repo's data/ folder."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates = ([explicit] if explicit else []) + [
+        f"/app/mount/resources/{RESOURCE_NAME}/data", "/app/mount/data",
+        f"/app/mount/resources/{RESOURCE_NAME}", "/app/mount",
+        os.path.join(here, "data"), os.path.join(here, "..", "data"), "data"]
+    for c in candidates:
+        if os.path.exists(os.path.join(c, "claims_10k.csv")):
+            return c
+    for root, _, files in os.walk("/app/mount"):
+        if "claims_10k.csv" in files:
+            return root
+    raise FileNotFoundError(f"claims_10k.csv not found; looked in {candidates} and /app/mount")
+
+
+def read_csv_as_strings(spark, path):
+    """Read a CSV on the driver (works for CDE resources and over Spark Connect); every column a string."""
+    with open(path, newline="") as f:
+        rows = list(csv.reader(f))
+    header, data = [h.strip() for h in rows[0]], [r for r in rows[1:] if r]
+    schema = T.StructType([T.StructField(h, T.StringType(), True) for h in header])
+    return spark.createDataFrame(data, schema)
+
+
+def step_load(spark, a):
+    data_dir = find_data_dir(a.data_dir)
+    print(f"[load] reading CSVs from {data_dir}")
+    expected = {"patients": 2000, "providers": 200, "claims": 10000}
+    for key, table in SRC.items():
+        df = read_csv_as_strings(spark, os.path.join(data_dir, f"{table}.csv"))
+        check(table, write_iceberg(spark, df, table), expected[key])
 
 
 # --------------------------------------------------------------------------- silver
@@ -335,7 +376,8 @@ def step_incremental(spark, a):
 # --------------------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--step", required=True, choices=["silver", "gold", "explain", "incremental", "all"])
+    ap.add_argument("--step", required=True, choices=["load", "silver", "gold", "explain", "incremental", "all"])
+    ap.add_argument("--data-dir", default=None, help="folder holding the *_10k.csv files (auto-detected)")
     ap.add_argument("--connect", default=None, help="CDE Spark Connect session name (omit inside a CDE job)")
     ap.add_argument("--rebuild", action="store_true", help="recreate fraud_explanations instead of MERGE")
     ap.add_argument("--new-claims-table", default=None, help="table of new claims (same columns as claims_10k)")
@@ -348,7 +390,7 @@ def main():
         a.rebuild = True
 
     spark = get_spark(a.connect)
-    steps = {"silver": [step_silver], "gold": [step_gold], "explain": [step_explain],
+    steps = {"load": [step_load], "silver": [step_silver], "gold": [step_gold], "explain": [step_explain],
              "incremental": [step_incremental], "all": [step_silver, step_gold, step_explain]}
     for fn in steps[a.step]:
         t0 = time.time()

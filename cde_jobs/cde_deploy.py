@@ -1,132 +1,96 @@
 #!/usr/bin/env python3
-"""Idempotent deploy of the healthcare fraud pipeline as CDE jobs (via the CDE jobs API).
+"""Deploy and run the healthcare fraud pipeline as CDE jobs (CDE 2.0 jobs API, needs only `requests`).
 
-  python cde_deploy.py deploy            # resource + upload + create/update jobs
-  python cde_deploy.py run <job_name>    # trigger a run, wait, print [check] lines from the driver log
-  python cde_deploy.py pipeline          # load -> silver -> gold -> explain, stop on first failure
-  python cde_deploy.py every 60          # run hc_fraud_incremental every 60 minutes (Ctrl+C to stop)
+  python cde_jobs/cde_deploy.py deploy             # resource + upload code/data + create/update all jobs
+  python cde_jobs/cde_deploy.py run <job_name>     # run one job, wait, print its [check] lines
+  python cde_jobs/cde_deploy.py pipeline           # load -> silver -> gold -> explain -> llm, stop on failure
+  python cde_jobs/cde_deploy.py every 60           # hc_fraud_incremental then hc_fraud_llm every 60 minutes
+
+Credentials: ~/.cde/config.yaml + ~/.cde/credentials, or CDE_* env vars (see dags/hc_fraud_local/cde_api.py).
 """
-import sys, time, os, requests
-from cde.config import Config
-from cde import session as S
+import os
+import sys
+import time
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO, "dags"))
+from hc_fraud_local import cde_api  # noqa: E402
 
 RESOURCE = "hc_fraud_pipeline"
-SCRIPT = "hc_fraud_pipeline.py"
 COMPUTE = "goes02-cde-cde-compute"
 CONF = {"spark.sql.catalog.harmony_catalog.warehouse": "harmonycatalog"}
-JOBS = {
-    "hc_fraud_silver":      ["--step", "silver"],
-    "hc_fraud_gold":        ["--step", "gold"],
-    "hc_fraud_explain":     ["--step", "explain"],
-    "hc_fraud_incremental": ["--step", "incremental", "--n", "200", "--corrections", "5"],
-    "hc_fraud_full":        ["--step", "all"],
+FILES = {  # resource path -> repo path
+    "hc_fraud_pipeline.py": "cde_jobs/hc_fraud_pipeline.py",
+    "hc_fraud_llm.py": "cde_jobs/hc_fraud_llm.py",
+    "data/patients_10k.csv": "data/patients_10k.csv",
+    "data/providers_10k.csv": "data/providers_10k.csv",
+    "data/claims_10k.csv": "data/claims_10k.csv",
 }
-
-cfg = Config()
-BASE = cfg.get("de-endpoint").rstrip("/") + "/api/v1"
-
-
-def h():
-    return {"Authorization": f"Bearer {S.CDEChannelBuilder.getCDEToken(config=cfg)}"}
-
-
-def call(method, path, ok=(200, 201, 204), **kw):
-    r = requests.request(method, BASE + path, headers={**h(), **kw.pop("headers", {})}, timeout=60, **kw)
-    if r.status_code not in ok:
-        raise SystemExit(f"{method} {path} -> {r.status_code}: {r.text[:500]}")
-    try:
-        return r.json()
-    except ValueError:
-        return r.text
-
-
-def find(kind, name):
-    off = 0
-    while True:
-        page = call("GET", f"/{kind}", params={"limit": 100, "offset": off})
-        for item in page.get(kind, []):
-            if item.get("name") == name:
-                return item
-        if not page.get("meta", {}).get("hasNext"):
-            return None
-        off += 100
+JOBS = {  # job name -> (application file, args)
+    "hc_fraud_load":        ("hc_fraud_pipeline.py", ["--step", "load"]),
+    "hc_fraud_silver":      ("hc_fraud_pipeline.py", ["--step", "silver"]),
+    "hc_fraud_gold":        ("hc_fraud_pipeline.py", ["--step", "gold"]),
+    "hc_fraud_explain":     ("hc_fraud_pipeline.py", ["--step", "explain"]),
+    "hc_fraud_llm":         ("hc_fraud_llm.py", ["--mode", "mock", "--parallelism", "8"]),
+    "hc_fraud_incremental": ("hc_fraud_pipeline.py", ["--step", "incremental", "--n", "200", "--corrections", "5"]),
+    "hc_fraud_full":        ("hc_fraud_pipeline.py", ["--step", "all"]),
+}
+PIPELINE = ["hc_fraud_load", "hc_fraud_silver", "hc_fraud_gold", "hc_fraud_explain", "hc_fraud_llm"]
 
 
 def deploy():
-    res = find("resources", RESOURCE)
+    res = cde_api.find("resources", RESOURCE)
     if not res:
-        res = call("POST", "/resources", json={"name": RESOURCE, "type": "files",
-                                               "retentionPolicy": "keep_indefinitely"})
+        res = cde_api.call("POST", "/resources", json={"name": RESOURCE, "type": "files",
+                                                       "retentionPolicy": "keep_indefinitely"})
         print(f"[resource] created {RESOURCE}")
     rid = res["id"]
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), SCRIPT), "rb") as f:
-        call("PUT", f"/resources/{rid}/{SCRIPT}", data=f.read(),
-             headers={"Content-Type": "application/octet-stream"})
-    print(f"[resource] uploaded {SCRIPT} to {RESOURCE} ({rid})")
+    for dest, src in FILES.items():
+        with open(os.path.join(REPO, src), "rb") as f:
+            cde_api.call("PUT", f"/resources/{rid}/{dest}", data=f.read(),
+                         headers={"Content-Type": "application/octet-stream"})
+        print(f"[resource] uploaded {src} -> {RESOURCE}/{dest}")
 
-    for name, args in JOBS.items():
-        spark = {"file": {"resourceId": rid, "resourceName": RESOURCE, "path": SCRIPT},
-                 "args": args, "conf": CONF,
+    for name, (app, args) in JOBS.items():
+        spark = {"file": {"resourceId": rid, "resourceName": RESOURCE, "path": app}, "args": args, "conf": CONF,
                  "driverMemory": "1g", "driverCores": 1, "executorMemory": "2g", "executorCores": 1}
-        body = {"type": "spark", "computeId": COMPUTE, "retentionPolicy": "keep_indefinitely",
+        body = {"computeId": COMPUTE, "retentionPolicy": "keep_indefinitely",
                 "mounts": [{"resourceId": rid, "resourceName": RESOURCE}], "spark": spark,
-                "description": f"Healthcare fraud pipeline: {' '.join(args)}"}
-        job = find("jobs", name)
+                "description": f"Healthcare fraud pipeline: {app} {' '.join(args)}"}
+        job = cde_api.find("jobs", name)
         if job:
-            call("PATCH", f"/jobs/{job['id']}", json={k: v for k, v in body.items() if k != "type"})
-            print(f"[job] updated {name} args={args}")
+            cde_api.call("PATCH", f"/jobs/{job['id']}", json=body)
+            print(f"[job] updated {name}: {app} {args}")
         else:
-            call("POST", "/jobs", json={"name": name, **body})
-            print(f"[job] created {name} args={args}")
+            cde_api.call("POST", "/jobs", json={"name": name, "type": "spark", **body})
+            print(f"[job] created {name}: {app} {args}")
 
 
-def run(job_name, timeout_s=1500):
-    job = find("jobs", job_name) or sys.exit(f"job {job_name} not found")
-    r = call("POST", "/runs", json={"jobId": job["id"], "computeId": COMPUTE})
-    rid = r.get("id") or r.get("runId")
-    print(f"[run] {job_name} run id={rid}")
-    t0, state = time.time(), None
-    while time.time() - t0 < timeout_s:
-        info = call("GET", f"/runs/{rid}")
-        st = info.get("status") or info.get("state")
-        if st != state:
-            print(f"[run] {int(time.time() - t0)}s status={st}")
-            state = st
-        if str(st).lower() in ("succeeded", "failed", "killed", "cancelled", "canceled", "error"):
-            break
-        time.sleep(15)
-    for log_type in ("driver/stdout", "driver/stderr"):
-        r = requests.get(f"{BASE}/runs/{rid}/logs", headers=h(), params={"type": log_type}, timeout=60)
-        text = r.text if r.ok else ""
-        keep = [l for l in text.splitlines()
-                if l.startswith(("[", "=====")) or "Error" in l or "Exception" in l]
-        if keep:
-            print(f"----- {log_type} (key lines) -----")
-            print("\n".join(keep[-60:]))
+def run(job_name, timeout=1800):
+    run_id = cde_api.trigger_run(job_name, COMPUTE)
+    print(f"[run] {job_name} run id={run_id}")
+    state = cde_api.wait_run(run_id, timeout=timeout)
+    for line in cde_api.run_log_lines(run_id):
+        print(line)
     return state
 
 
-PIPELINE = ["load_healthcare_csv", "hc_fraud_silver", "hc_fraud_gold", "hc_fraud_explain"]
-
-
 def pipeline(jobs=PIPELINE):
-    """Run CDE jobs in order, stopping at the first one that does not succeed (local DAG equivalent)."""
     t0 = time.time()
     for i, job in enumerate(jobs, 1):
         print(f"\n########## [{i}/{len(jobs)}] {job} ##########")
         state = run(job)
-        if str(state).lower() != "succeeded":
-            print(f"\n[pipeline] STOPPED: {job} ended with {state}; later jobs not run: {jobs[i:]}")
+        if state.lower() != "succeeded":
+            print(f"\n[pipeline] STOPPED: {job} ended with {state}; not run: {jobs[i:]}")
             return False
     print(f"\n[pipeline] all {len(jobs)} jobs succeeded in {int(time.time() - t0)}s")
     return True
 
 
-def every(minutes, job="hc_fraud_incremental"):
-    """Run a job every N minutes (local schedule equivalent of the hourly DAG). Ctrl+C to stop."""
+def every(minutes):
     while True:
-        run(job)
-        print(f"[every] next {job} in {minutes} min (Ctrl+C to stop)")
+        pipeline(["hc_fraud_incremental", "hc_fraud_llm"])
+        print(f"[every] next run in {minutes} min (Ctrl+C to stop)")
         time.sleep(minutes * 60)
 
 
@@ -135,7 +99,7 @@ if __name__ == "__main__":
     if cmd == ["deploy"]:
         deploy()
     elif cmd == ["run"] and len(sys.argv) == 3:
-        sys.exit(0 if str(run(sys.argv[2])).lower() == "succeeded" else 1)
+        sys.exit(0 if run(sys.argv[2]).lower() == "succeeded" else 1)
     elif cmd == ["pipeline"]:
         sys.exit(0 if pipeline() else 1)
     elif cmd == ["every"] and len(sys.argv) == 3:
