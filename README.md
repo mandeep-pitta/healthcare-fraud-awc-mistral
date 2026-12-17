@@ -170,3 +170,4 @@ or `RULE+LABEL`.
 
 
 **Reset to a full working demo, step by step:** [docs/RESET_AND_RUN.md](docs/RESET_AND_RUN.md)
+**Demo day checklist (start-up, script, shutdown):** [docs/DEMO_DAY_CHECKLIST.md](docs/DEMO_DAY_CHECKLIST.md)
