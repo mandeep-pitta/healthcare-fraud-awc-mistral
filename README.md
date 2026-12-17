@@ -1,4 +1,4 @@
-# Healthcare-Fraud-ClouderaAnywhereCloud-Mistral: Healthcare Claims Fraud on Cloudera Anywhere Cloud + Mistral AI
+# Healthcare Claims Fraud on Cloudera Anywhere Cloud + Mistral AI
 
 A self-contained, end-to-end demo with these layers:
 1. **Cloudera Data Engineering (CDE):** Spark 4.1 jobs load synthetic claims into Iceberg v3, clean them, and flag
