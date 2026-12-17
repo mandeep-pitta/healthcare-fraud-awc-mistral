@@ -23,6 +23,7 @@ A self-contained, end-to-end demo with these layers:
 ### 1. The platform: who does what
 
 ```mermaid
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Inter, Segoe UI, Helvetica, sans-serif","fontSize":"15px","lineColor":"#475569","primaryTextColor":"#0F172A","edgeLabelBackground":"#FFFFFF","clusterBkg":"#FFFFFF"}}}%%
 flowchart LR
   CSV["📄 Synthetic data<br/>10,000 claims · 2,000 patients · 200 providers"]
   U(["👤 SIU investigator"])
@@ -56,11 +57,34 @@ flowchart LR
   CAI -- "asks" --> AG
   AG --> CON
   CON -- "Trino" --> LH
+  classDef data fill:#FDE047,stroke:#CA8A04,stroke-width:2px,color:#422006
+  classDef cde fill:#FB923C,stroke:#C2410C,stroke-width:2px,color:#431407
+  classDef lake fill:#38BDF8,stroke:#0369A1,stroke-width:2px,color:#082F49
+  classDef cai fill:#34D399,stroke:#047857,stroke-width:2px,color:#022C22
+  classDef mistral fill:#F472B6,stroke:#BE185D,stroke-width:2px,color:#500724
+  classDef agent fill:#C084FC,stroke:#7E22CE,stroke-width:2px,color:#3B0764
+  classDef ui fill:#818CF8,stroke:#4338CA,stroke-width:2px,color:#1E1B4B
+  classDef human fill:#FACC15,stroke:#A16207,stroke-width:3px,color:#422006
+  classDef start fill:#22C55E,stroke:#15803D,stroke-width:3px,color:#FFFFFF
+  classDef brief fill:#2DD4BF,stroke:#0F766E,stroke-width:2px,color:#042F2E
+  class CSV data
+  class CDE cde
+  class LH lake
+  class CAI,INF cai
+  class CDV ui
+  class WF,CON mistral
+  class AG agent
+  class UI ui
+  class U human
+  style AWC fill:#FFF7ED,stroke:#F97316,stroke-width:3px,color:#9A3412
+  style MIS fill:#FDF2F8,stroke:#EC4899,stroke-width:3px,color:#9D174D
+  linkStyle default stroke:#475569,stroke-width:2px
 ```
 
 ### 2. What happens when you click ▶ Run workflow
 
 ```mermaid
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Inter, Segoe UI, Helvetica, sans-serif","fontSize":"15px","lineColor":"#475569","primaryTextColor":"#0F172A","edgeLabelBackground":"#FFFFFF","clusterBkg":"#FFFFFF"}}}%%
 flowchart TB
   A(["▶ Run workflow<br/>200 new claims · 3 providers"])
   B["1 · Ingest<br/>Spark MERGE into silver, re-run the 4 fraud rules"]
@@ -85,6 +109,25 @@ flowchart TB
   CASES -- "compliance PASS" --> H
   H --> R --> BR
   H -. "no decision in 30 min → NEEDS_INFO" .-> R
+  classDef data fill:#FDE047,stroke:#CA8A04,stroke-width:2px,color:#422006
+  classDef cde fill:#FB923C,stroke:#C2410C,stroke-width:2px,color:#431407
+  classDef lake fill:#38BDF8,stroke:#0369A1,stroke-width:2px,color:#082F49
+  classDef cai fill:#34D399,stroke:#047857,stroke-width:2px,color:#022C22
+  classDef mistral fill:#F472B6,stroke:#BE185D,stroke-width:2px,color:#500724
+  classDef agent fill:#C084FC,stroke:#7E22CE,stroke-width:2px,color:#3B0764
+  classDef ui fill:#818CF8,stroke:#4338CA,stroke-width:2px,color:#1E1B4B
+  classDef human fill:#FACC15,stroke:#A16207,stroke-width:3px,color:#422006
+  classDef start fill:#22C55E,stroke:#15803D,stroke-width:3px,color:#FFFFFF
+  classDef brief fill:#2DD4BF,stroke:#0F766E,stroke-width:2px,color:#042F2E
+  class A start
+  class B cde
+  class C lake
+  class D,INV,DR,CR,RV agent
+  class H human
+  class R lake
+  class BR brief
+  style CASES fill:#F5F3FF,stroke:#8B5CF6,stroke-width:3px,color:#5B21B6
+  linkStyle default stroke:#475569,stroke-width:2px
 ```
 
 About 3 minutes of machine time, plus the human decision. The agents only read; the only write is the human
@@ -93,6 +136,7 @@ decision.
 ### 3. The 15-minute demo flow
 
 ```mermaid
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Inter, Segoe UI, Helvetica, sans-serif","fontSize":"15px","lineColor":"#475569","primaryTextColor":"#0F172A","edgeLabelBackground":"#FFFFFF","clusterBkg":"#FFFFFF"}}}%%
 flowchart LR
   subgraph S1["Before the workflow · 0–4 min"]
     direction TB
@@ -113,6 +157,30 @@ flowchart LR
     c3 --> c4["14:00 Wrap-up"]
   end
   S1 --> S2 --> S3
+  classDef data fill:#FDE047,stroke:#CA8A04,stroke-width:2px,color:#422006
+  classDef cde fill:#FB923C,stroke:#C2410C,stroke-width:2px,color:#431407
+  classDef lake fill:#38BDF8,stroke:#0369A1,stroke-width:2px,color:#082F49
+  classDef cai fill:#34D399,stroke:#047857,stroke-width:2px,color:#022C22
+  classDef mistral fill:#F472B6,stroke:#BE185D,stroke-width:2px,color:#500724
+  classDef agent fill:#C084FC,stroke:#7E22CE,stroke-width:2px,color:#3B0764
+  classDef ui fill:#818CF8,stroke:#4338CA,stroke-width:2px,color:#1E1B4B
+  classDef human fill:#FACC15,stroke:#A16207,stroke-width:3px,color:#422006
+  classDef start fill:#22C55E,stroke:#15803D,stroke-width:3px,color:#FFFFFF
+  classDef brief fill:#2DD4BF,stroke:#0F766E,stroke-width:2px,color:#042F2E
+  class a1,a2,a3 lake
+  class a4 agent
+  class b1 start
+  class b2 mistral
+  class b3 cai
+  class b4 agent
+  class c1 human
+  class c2 brief
+  class c3 ui
+  class c4 cde
+  style S1 fill:#EFF6FF,stroke:#3B82F6,stroke-width:3px,color:#1E40AF
+  style S2 fill:#F0FDF4,stroke:#22C55E,stroke-width:3px,color:#166534
+  style S3 fill:#FFFBEB,stroke:#F59E0B,stroke-width:3px,color:#92400E
+  linkStyle default stroke:#475569,stroke-width:2px
 ```
 
 ### The pipeline underneath
