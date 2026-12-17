@@ -379,9 +379,53 @@ def step_incremental(spark, a):
 
 
 # --------------------------------------------------------------------------- main
+# --------------------------------------------------------------------------- demo reset (no LLM calls)
+LLM = "fraud_llm_analysis"
+LLM_BASELINE = "fraud_llm_analysis_baseline"
+RESETS = "demo_resets"
+DEMO_TABLES = ["fraud_case_reviews", "fraud_workflow_runs"]   # investigator + agent-workflow decisions/reports
+
+
+def step_snapshot(spark, a):
+    """Save the current Mistral explanations as the baseline that `--step reset` restores (run once on clean data)."""
+    n = spark.table(t(LLM)).count()
+    cases = spark.table(t("gold_fraud_cases")).count()
+    if (n, cases) != (BASELINE["cases"], BASELINE["cases"]) and not a.force:
+        raise SystemExit(f"[snapshot] refusing: {LLM}={n}, gold_fraud_cases={cases}, expected {BASELINE['cases']} "
+                         "each (reset first, or pass --force)")
+    spark.table(t(LLM)).writeTo(t(LLM_BASELINE)).using("iceberg").createOrReplace()
+    check(LLM_BASELINE, spark.table(t(LLM_BASELINE)).count(), BASELINE["cases"])
+
+
+def step_reset(spark, a):
+    """Back to the demo baseline with Spark only: silver/gold/explanations from bronze, Mistral explanations from the
+    saved baseline, investigator + agent-workflow decisions cleared, and a reset marker for the Console."""
+    for fn in (step_silver, step_gold, step_explain):
+        print(f"[reset] {fn.__name__}")
+        fn(spark, a)
+    if spark.catalog.tableExists(t(LLM_BASELINE)):
+        spark.sql(f"INSERT OVERWRITE {t(LLM)} SELECT * FROM {t(LLM_BASELINE)}")
+        print(f"[reset] {LLM} restored from {LLM_BASELINE}")
+    elif spark.catalog.tableExists(t(LLM)):   # no snapshot yet: at least drop the explanations of test claims
+        spark.sql(f"DELETE FROM {t(LLM)} WHERE claim_id NOT IN (SELECT claim_id FROM {t('gold_fraud_cases')})")
+        print(f"[reset] {LLM}: removed test claims (run --step snapshot once on clean data for an exact restore)")
+    for name in DEMO_TABLES:
+        if spark.catalog.tableExists(t(name)):
+            spark.sql(f"DELETE FROM {t(name)} WHERE true")
+            check(f"{name} cleared", spark.table(t(name)).count(), 0)
+    for name in [r.tableName for r in spark.sql(f"SHOW TABLES IN {DB}").collect() if r.tableName.startswith("stg_")]:
+        spark.sql(f"DROP TABLE IF EXISTS {t(name)}")
+    spark.sql(f"CREATE TABLE IF NOT EXISTS {t(RESETS)} (reset_at timestamp, reset_epoch bigint, source string) "
+              "USING iceberg")
+    spark.sql(f"INSERT INTO {t(RESETS)} SELECT current_timestamp(), unix_timestamp(), '{a.source}'")
+    print("[reset] marker written: the Console's Agent workflow tab hides runs started before this reset")
+    if spark.catalog.tableExists(t(LLM)):
+        check(LLM, spark.table(t(LLM)).count(), BASELINE["cases"])
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--step", required=True, choices=["load", "silver", "gold", "explain", "incremental", "all"])
+    ap.add_argument("--step", required=True, choices=["load", "silver", "gold", "explain", "incremental", "all", "reset", "snapshot"])
     ap.add_argument("--data-dir", default=None, help="folder holding the *_10k.csv files (auto-detected)")
     ap.add_argument("--connect", default=None, help="CDE Spark Connect session name (omit inside a CDE job)")
     ap.add_argument("--rebuild", action="store_true", help="recreate fraud_explanations instead of MERGE")
@@ -389,14 +433,17 @@ def main():
     ap.add_argument("--n", type=int, default=200, help="simulated new claims per incremental run")
     ap.add_argument("--corrections", type=int, default=5, help="simulated corrections per incremental run")
     ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--force", action="store_true", help="snapshot: save even if the counts are not the baseline")
+    ap.add_argument("--source", default="cde-job", help="reset: who ran it (written to demo_resets)")
     a = ap.parse_args()
     a.incremental_run = False
-    if a.step == "all":
+    if a.step in ("all", "reset"):
         a.rebuild = True
 
     spark = get_spark(a.connect)
     steps = {"load": [step_load], "silver": [step_silver], "gold": [step_gold], "explain": [step_explain],
-             "incremental": [step_incremental], "all": [step_silver, step_gold, step_explain]}
+             "incremental": [step_incremental], "all": [step_silver, step_gold, step_explain],
+             "reset": [step_reset], "snapshot": [step_snapshot]}
     for fn in steps[a.step]:
         t0 = time.time()
         print(f"===== {fn.__name__} =====")

@@ -30,7 +30,7 @@ PY=/tmp/cde_connect_env/bin/python
 | ❌ line | Fix |
 |---|---|
 | Workflow worker on deployment hc-fraud-cai | Step 2 not done or still starting: wait 1 minute and re-run preflight |
-| Baseline claims / Flagged cases / explanations / Decisions | `$PY demo/demo.py reset` (3–15 min), then preflight again |
+| Baseline claims / Flagged cases / explanations / Decisions | `$PY demo/demo.py reset` (~2 min), or CDE → Jobs → `hc_fraud_reset` → Run, then preflight again |
 | Console | `$PY demo/demo.py up`, then reload the browser tab |
 | CDE compute free | Another job is running. Wait, or look in the CDE UI → Job Runs |
 | Spark Connect session / lakehouse errors | Re-run preflight (it creates a session). Still failing? Check the CDE UI → Sessions |
@@ -79,7 +79,7 @@ Short version (about 12 min): skip steps 2–4, and click Run workflow at about 
 
 | # | Where | Do |
 |---|---|---|
-| 1 | Mac terminal | `$PY demo/demo.py reset` (3–15 min): back to the clean baseline for next time |
+| 1 | Mac terminal | `$PY demo/demo.py reset` (~2 min), or CDE → Jobs → `hc_fraud_reset` → Run: back to the clean baseline for next time |
 | 2 | Mac terminal | `$PY demo/demo.py down`: stops the Console, cancels the CDE Spark session |
 | 3 | **CAI** → `healthcare_claims_fraud` → **Jobs** → `hc-fraud-workflow-worker` | Open the running run → **Stop** |
 

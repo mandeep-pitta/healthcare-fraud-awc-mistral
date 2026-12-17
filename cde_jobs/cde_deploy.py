@@ -35,6 +35,7 @@ JOBS = {  # job name -> (application file, args)
     "hc_fraud_llm":         ("hc_fraud_llm.py", ["--mode", "mock", "--parallelism", "8"]),
     "hc_fraud_incremental": ("hc_fraud_pipeline.py", ["--step", "incremental", "--n", "200", "--corrections", "5"]),
     "hc_fraud_full":        ("hc_fraud_pipeline.py", ["--step", "all"]),
+    "hc_fraud_reset":       ("hc_fraud_pipeline.py", ["--step", "reset"]),   # demo baseline, Spark only
 }
 PIPELINE = ["hc_fraud_load", "hc_fraud_silver", "hc_fraud_gold", "hc_fraud_explain", "hc_fraud_llm"]
 

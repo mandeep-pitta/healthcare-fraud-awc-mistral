@@ -145,3 +145,12 @@ def record_review(spark, claim_id, decision, notes="", reviewer="investigator", 
 def recent_reviews(spark, limit=100):
     ensure_reviews_table(spark)
     return _pd(spark.table(REVIEWS).orderBy(F.desc("reviewed_at")).limit(limit))
+
+
+def last_reset_epoch(spark):
+    """Unix time of the last demo reset (healthcare.demo_resets, written by --step reset), or 0."""
+    tbl = f"{DB}.demo_resets"
+    if not spark.catalog.tableExists(tbl):
+        return 0
+    r = spark.sql(f"SELECT max(reset_epoch) AS e FROM {tbl}").collect()
+    return int(r[0]["e"] or 0)

@@ -318,7 +318,15 @@ with tab_wf:
         if c2.button("▶ Run workflow", type="primary"):
             st.session_state["wf_eid"] = wf.start(n, investigate_top=top)
             st.toast("Workflow started")
-        recent = wf.runs(10)
+        recent = wf.runs(25)
+        try:   # hide runs from before the last demo reset (their decisions were cleared)
+            since = cached("last_reset_epoch")
+        except Exception:  # noqa: BLE001
+            since = 0
+        if since:
+            from datetime import datetime
+            recent = [e for e in recent if datetime.fromisoformat(e["start_time"].replace("Z", "+00:00")).timestamp()
+                      >= since][:10]
         labels = {e["execution_id"]: f"{e['start_time'][5:16].replace('T', ' ')} · {e['status']}" for e in recent}
         if recent:
             pick = c3.selectbox("Run", list(labels), format_func=labels.get,

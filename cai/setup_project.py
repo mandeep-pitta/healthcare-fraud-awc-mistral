@@ -10,7 +10,7 @@ Prerequisite: the project environment variables (Project Settings -> Advanced ->
             HC_CDE_COMPUTE, HC_WF_DEPLOYMENT (default hc-fraud-cai), CAI_API_KEY (if CDSW_APIV2_KEY is not injected)
 
 Steps (idempotent, safe to re-run):
-  1. CDE: files resource + 7 Spark jobs (cde_jobs/cde_deploy.py deploy)
+  1. CDE: files resource + 8 Spark jobs (incl. hc_fraud_reset) (cde_jobs/cde_deploy.py deploy)
   2. data: load + rules on the 10k claims if missing (or --load-data); a live Spark session is cancelled first,
      because on the shared compute it blocks CDE batch jobs
   3. Mistral explanations (Spark scores + Mistral text), only new/changed claims
@@ -166,6 +166,8 @@ def main():
             env={**env, "LLM_API_KEY": mistral_agent._key()}).returncode
     if rc:
         sys.exit("[setup] LLM analysis failed")
+    # baseline snapshot for the Spark-only reset job (hc_fraud_reset); refuses unless the data is at the baseline
+    sh([PY, "cde_jobs/hc_fraud_pipeline.py", "--connect", "cai", "--step", "snapshot"], env=env)
 
     step(4, "Mistral Studio agents (CLE connector, handoffs)")
     mistral_agent.deploy()

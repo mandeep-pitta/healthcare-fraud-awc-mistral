@@ -2,7 +2,7 @@
 """Demo control for the healthcare fraud + Mistral SIU command center.
 
   python demo/demo.py preflight     # GO / NO-GO checklist (run 30 min before and again 5 min before the demo)
-  python demo/demo.py reset         # back to the 10k baseline: CDE hc_fraud_full, clear decisions, refresh explanations
+  python demo/demo.py reset         # back to the baseline with one CDE job (hc_fraud_reset); --llm: old Mistral path
   python demo/demo.py up            # (re)start the Fraud Case Console (http://127.0.0.1:8501); always a fresh process
   python demo/demo.py rehearse      # full workflow run with automatic approvals (reviewer "rehearsal")
   python demo/demo.py down          # stop worker + Console, cancel the Spark session (frees CDE capacity)
@@ -119,12 +119,29 @@ def preflight():
 
 # --------------------------------------------------------------------------- reset
 def reset():
+    """Back to the demo baseline with ONE CDE job (hc_fraud_reset, Spark only, no LLM calls):
+    silver/gold/explanations from bronze, Mistral explanations restored from the saved baseline, investigator and
+    agent-workflow decisions cleared, old workflow runs hidden in the Console. `reset --llm` uses the older path that
+    re-asks Mistral for changed explanations (needed only if the baseline snapshot is missing)."""
     t0 = time.time()
     from hc_fraud_local import cde_api
     for sess in cde_api.call("GET", "/sessions", params={"limit": 100})["sessions"]:
-        if sess["name"].startswith("hc-fraud-cai") and sess["status"] in ("RUNNING", "STARTING"):
+        if sess["name"].startswith("hc-fraud-cai") and sess["status"] in ("RUNNING", "STARTING", "PENDING"):
             cde_api.call("POST", f"/sessions/{sess['id']}/cancel", ok=(200, 202, 204))
             print(f"[reset] cancelled Spark session {sess['name']} (a live session blocks CDE batch jobs)")
+    if "--llm" not in sys.argv:
+        print("[reset] CDE job hc_fraud_reset (Spark only)")
+        if subprocess.run([PY, os.path.join(REPO, "cde_jobs", "cde_deploy.py"), "run", "hc_fraud_reset"]).returncode:
+            sys.exit("[reset] hc_fraud_reset failed (if the job is missing: python cde_jobs/cde_deploy.py deploy)")
+    else:
+        _reset_with_llm()
+    if procs(f"streamlit run cai/app/app.py --server.port {CONSOLE_PORT}"):
+        print("[reset] restarting the Console (the Spark session was replaced)")
+        up()
+    print(f"[reset] done in {int(time.time() - t0)}s")
+
+
+def _reset_with_llm():
     print("[reset] 1/3 CDE hc_fraud_full (silver + gold back to the 10k baseline)")
     if subprocess.run([PY, os.path.join(REPO, "cde_jobs", "cde_deploy.py"), "run", "hc_fraud_full"]).returncode:
         sys.exit("[reset] hc_fraud_full failed")
@@ -134,6 +151,9 @@ def reset():
     for t in ("healthcare.fraud_case_reviews", "healthcare.fraud_workflow_runs"):
         if s.catalog.tableExists(t):
             s.sql(f"DELETE FROM {t} WHERE true")
+    s.sql("CREATE TABLE IF NOT EXISTS healthcare.demo_resets (reset_at timestamp, reset_epoch bigint, source string) "
+          "USING iceberg")
+    s.sql("INSERT INTO healthcare.demo_resets SELECT current_timestamp(), unix_timestamp(), 'demo.py reset --llm'")
     print("[reset] 3/3 Mistral explanations: drop test claims, refresh changed ones (can take ~10 min)")
     import mistral_agent
     # works on a laptop (~/.mistral/api_key) and in a CAI session (MISTRAL_API_KEY env, clients in bootstrap.PYLIB)
@@ -144,10 +164,6 @@ def reset():
                          mistral_agent.API + "/v1/chat/completions"], env=env).returncode
     if rc:
         sys.exit("[reset] LLM refresh failed")
-    if procs(f"streamlit run cai/app/app.py --server.port {CONSOLE_PORT}"):
-        print("[reset] restarting the Console (the Spark session was replaced)")
-        up()
-    print(f"[reset] done in {int(time.time() - t0)}s")
 
 
 # --------------------------------------------------------------------------- up / down

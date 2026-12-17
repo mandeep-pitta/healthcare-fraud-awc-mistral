@@ -268,7 +268,7 @@ Edit `COMPUTE` in `cde_jobs/cde_deploy.py` and `dags/hc_fraud_dags.py` if your c
 python cde_jobs/cde_deploy.py deploy
 ```
 
-This creates the files resource `hc_fraud_pipeline` with both scripts and `data/`, plus seven jobs:
+This creates the files resource `hc_fraud_pipeline` with both scripts and `data/`, plus eight jobs:
 
 | Job | Does | Expected result on the 10k data |
 |---|---|---|
@@ -278,7 +278,8 @@ This creates the files resource `hc_fraud_pipeline` with both scripts and `data/
 | `hc_fraud_explain` | Template explanations UDF → `fraud_explanations` (Iceberg v3) | 1,604 rows |
 | `hc_fraud_llm` | Evidence → prompt → mock LLM → `fraud_llm_analysis` (MERGE) | 1,604 rows, risk levels and actions |
 | `hc_fraud_incremental` | 200 new and 5 corrected claims → MERGE `silver_claims` → gold → explanations | Cases go up after every run |
-| `hc_fraud_full` | silver + gold + explain; resets everything to the baseline | as above |
+| `hc_fraud_full` | silver + gold + explain | as above |
+| `hc_fraud_reset` | **Demo reset, Spark only:** `full` + baseline Mistral explanations + clears decisions and workflow runs | 1,604 cases, 0 decisions |
 
 Every job prints `[check] OK ...` lines in its driver log, which `cde_deploy.py run` shows.
 
