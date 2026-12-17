@@ -23,15 +23,22 @@ A self-contained, end-to-end demo with these layers:
 ### 1. The platform: who does what
 
 ```mermaid
-%%{init: {"theme":"base","themeVariables":{"fontFamily":"Inter, Segoe UI, Helvetica, sans-serif","fontSize":"15px","lineColor":"#475569","primaryTextColor":"#0F172A","edgeLabelBackground":"#FFFFFF","clusterBkg":"#FFFFFF"}}}%%
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Inter, Segoe UI, Helvetica, sans-serif","lineColor":"#94A3B8","primaryTextColor":"#1E293B","edgeLabelBackground":"#FFFFFF"}}}%%
 flowchart LR
   CSV["📄 Synthetic data<br/>10,000 claims · 2,000 patients · 200 providers"]
   U(["👤 SIU investigator"])
 
   subgraph AWC["Cloudera Anywhere Cloud"]
     direction TB
-    CDE["⚙️ Cloudera Data Engineering<br/>Spark 4.1 jobs<br/>load → silver → gold rules → evidence"]
-    LH[("🧊 Iceberg lakehouse<br/>schema healthcare")]
+    CDE["⚙️ Cloudera Data Engineering<br/>Spark 4.1 jobs"]
+    subgraph LH["🧊 Iceberg lakehouse · schema healthcare"]
+      direction LR
+      BR[("Bronze<br/>raw *_10k")]
+      SI[("Silver<br/>silver_*")]
+      GO[("Gold<br/>gold_fraud_cases")]
+      AI[("AI + audit<br/>fraud_llm_analysis<br/>fraud_case_reviews")]
+      BR --> SI --> GO --> AI
+    end
     CAI["🧠 Cloudera AI job<br/>Mistral Workflows worker"]
     INF["🔤 Cloudera AI Inference<br/>SQLCoder text-to-SQL"]
     CDV["📊 CDV dashboard"]
@@ -46,8 +53,9 @@ flowchart LR
 
   UI["🖥️ Fraud Case Console<br/>Streamlit"]
 
-  CSV --> CDE --> LH
-  LH --> CDV
+  CSV --> CDE
+  CDE -- "load · clean · rules" --> LH
+  GO --> CDV
   U --> UI
   UI -- "KPIs · cases · decisions" --> LH
   UI -- "Ask the data" --> INF
@@ -57,37 +65,67 @@ flowchart LR
   CAI -- "asks" --> AG
   AG --> CON
   CON -- "Trino" --> LH
-  classDef data fill:#FDE047,stroke:#CA8A04,stroke-width:2px,color:#422006
-  classDef cde fill:#FB923C,stroke:#C2410C,stroke-width:2px,color:#431407
-  classDef lake fill:#38BDF8,stroke:#0369A1,stroke-width:2px,color:#082F49
-  classDef cai fill:#34D399,stroke:#047857,stroke-width:2px,color:#022C22
-  classDef mistral fill:#F472B6,stroke:#BE185D,stroke-width:2px,color:#500724
-  classDef agent fill:#C084FC,stroke:#7E22CE,stroke-width:2px,color:#3B0764
-  classDef ui fill:#818CF8,stroke:#4338CA,stroke-width:2px,color:#1E1B4B
-  classDef human fill:#FACC15,stroke:#A16207,stroke-width:3px,color:#422006
-  classDef start fill:#22C55E,stroke:#15803D,stroke-width:3px,color:#FFFFFF
-  classDef brief fill:#2DD4BF,stroke:#0F766E,stroke-width:2px,color:#042F2E
-  class CSV data
-  class CDE cde
-  class LH lake
-  class CAI,INF cai
-  class CDV ui
-  class WF,CON mistral
-  class AG agent
-  class UI ui
+
+  classDef neutral fill:#F8FAFC,stroke:#94A3B8,stroke-width:1px,color:#1E293B
+  classDef bronze fill:#F1DCC7,stroke:#A86B3C,stroke-width:1.5px,color:#4A2C14
+  classDef silver fill:#E5E7EB,stroke:#9CA3AF,stroke-width:1.5px,color:#1F2937
+  classDef gold fill:#FBEBB5,stroke:#C9A227,stroke-width:1.5px,color:#4D3B00
+  classDef ai fill:#E0F2FE,stroke:#7DB7DA,stroke-width:1px,color:#0C3A5B
+  classDef cloudera fill:#FFF4EC,stroke:#E8A87C,stroke-width:1px,color:#5A2E0E
+  classDef mistral fill:#FCF1F6,stroke:#E3A3C1,stroke-width:1px,color:#5B1F3B
+  classDef human fill:#FEF9E7,stroke:#D9B44A,stroke-width:1.5px,color:#4D3B00
+  class CSV,UI,CDV neutral
+  class BR bronze
+  class SI silver
+  class GO gold
+  class AI ai
+  class CDE,CAI,INF cloudera
+  class WF,AG,CON mistral
   class U human
-  style AWC fill:#FFF7ED,stroke:#F97316,stroke-width:3px,color:#9A3412
-  style MIS fill:#FDF2F8,stroke:#EC4899,stroke-width:3px,color:#9D174D
-  linkStyle default stroke:#475569,stroke-width:2px
+  style AWC fill:#FFFFFF,stroke:#CBD5E1,stroke-width:1px,color:#334155
+  style MIS fill:#FFFFFF,stroke:#CBD5E1,stroke-width:1px,color:#334155
+  style LH fill:#F8FAFC,stroke:#CBD5E1,stroke-width:1px,color:#334155
 ```
 
-### 2. What happens when you click ▶ Run workflow
+### 2. The medallion pipeline (CDE Spark jobs)
 
 ```mermaid
-%%{init: {"theme":"base","themeVariables":{"fontFamily":"Inter, Segoe UI, Helvetica, sans-serif","fontSize":"15px","lineColor":"#475569","primaryTextColor":"#0F172A","edgeLabelBackground":"#FFFFFF","clusterBkg":"#FFFFFF"}}}%%
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Inter, Segoe UI, Helvetica, sans-serif","lineColor":"#94A3B8","primaryTextColor":"#1E293B","edgeLabelBackground":"#FFFFFF"}}}%%
+flowchart LR
+  CSV["📄 data/*.csv"]
+  B[("Bronze<br/>patients_10k · providers_10k · claims_10k<br/>raw, all strings")]
+  S[("Silver<br/>silver_patients · silver_providers · silver_claims<br/>typed, cleaned, + silver_claims_rejects")]
+  G[("Gold<br/>gold_fraud_detection · gold_fraud_cases<br/>4 fraud rules · 1,604 cases · $2.34M")]
+  E[("fraud_explanations<br/>rule evidence")]
+  L[("fraud_llm_analysis<br/>Spark risk score + Mistral text")]
+  INC["hc_fraud_incremental<br/>MERGE new + corrected claims"]
+
+  CSV -- "hc_fraud_load" --> B
+  B -- "hc_fraud_silver" --> S
+  S -- "hc_fraud_gold" --> G
+  G -- "hc_fraud_explain" --> E
+  E -- "hc_fraud_llm --hybrid" --> L
+  INC -. "workflow step 1 / hourly" .-> S
+
+  classDef neutral fill:#F8FAFC,stroke:#94A3B8,stroke-width:1px,color:#1E293B
+  classDef bronze fill:#F1DCC7,stroke:#A86B3C,stroke-width:1.5px,color:#4A2C14
+  classDef silver fill:#E5E7EB,stroke:#9CA3AF,stroke-width:1.5px,color:#1F2937
+  classDef gold fill:#FBEBB5,stroke:#C9A227,stroke-width:1.5px,color:#4D3B00
+  classDef ai fill:#E0F2FE,stroke:#7DB7DA,stroke-width:1px,color:#0C3A5B
+  class CSV,INC neutral
+  class B bronze
+  class S silver
+  class G gold
+  class E,L ai
+```
+
+### 3. What happens when you click ▶ Run workflow
+
+```mermaid
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Inter, Segoe UI, Helvetica, sans-serif","lineColor":"#94A3B8","primaryTextColor":"#1E293B","edgeLabelBackground":"#FFFFFF"}}}%%
 flowchart TB
   A(["▶ Run workflow<br/>200 new claims · 3 providers"])
-  B["1 · Ingest<br/>Spark MERGE into silver, re-run the 4 fraud rules"]
+  B["1 · Ingest<br/>Spark MERGE into Silver, re-run the 4 rules into Gold"]
   C["2 · Score + explain<br/>Spark sets the risk score · Mistral writes the explanation"]
   D["3 · Triage<br/>🤖 Triage Lead builds the pre-payment queue"]
 
@@ -103,40 +141,33 @@ flowchart TB
 
   H{{"5 · ⏸ Human decision in the Console<br/>✅ Approve · 📄 Request info · ❌ Reject"}}
   R[("6 · Record<br/>fraud_case_reviews · fraud_workflow_runs")]
-  BR["7 · 📈 Executive brief<br/>🤖 Executive Briefer: payment holds vs SIU referrals"]
+  BRF["7 · 📈 Executive brief<br/>🤖 Executive Briefer: payment holds vs SIU referrals"]
 
   A --> B --> C --> D --> CASES
   CASES -- "compliance PASS" --> H
-  H --> R --> BR
+  H --> R --> BRF
   H -. "no decision in 30 min → NEEDS_INFO" .-> R
-  classDef data fill:#FDE047,stroke:#CA8A04,stroke-width:2px,color:#422006
-  classDef cde fill:#FB923C,stroke:#C2410C,stroke-width:2px,color:#431407
-  classDef lake fill:#38BDF8,stroke:#0369A1,stroke-width:2px,color:#082F49
-  classDef cai fill:#34D399,stroke:#047857,stroke-width:2px,color:#022C22
-  classDef mistral fill:#F472B6,stroke:#BE185D,stroke-width:2px,color:#500724
-  classDef agent fill:#C084FC,stroke:#7E22CE,stroke-width:2px,color:#3B0764
-  classDef ui fill:#818CF8,stroke:#4338CA,stroke-width:2px,color:#1E1B4B
-  classDef human fill:#FACC15,stroke:#A16207,stroke-width:3px,color:#422006
-  classDef start fill:#22C55E,stroke:#15803D,stroke-width:3px,color:#FFFFFF
-  classDef brief fill:#2DD4BF,stroke:#0F766E,stroke-width:2px,color:#042F2E
-  class A start
-  class B cde
-  class C lake
-  class D,INV,DR,CR,RV agent
+
+  classDef neutral fill:#F8FAFC,stroke:#94A3B8,stroke-width:1px,color:#1E293B
+  classDef cloudera fill:#FFF4EC,stroke:#E8A87C,stroke-width:1px,color:#5A2E0E
+  classDef mistral fill:#FCF1F6,stroke:#E3A3C1,stroke-width:1px,color:#5B1F3B
+  classDef ai fill:#E0F2FE,stroke:#7DB7DA,stroke-width:1px,color:#0C3A5B
+  classDef human fill:#FEF9E7,stroke:#D9B44A,stroke-width:1.5px,color:#4D3B00
+  class A neutral
+  class B,C cloudera
+  class D,INV,DR,CR,RV,BRF mistral
+  class R ai
   class H human
-  class R lake
-  class BR brief
-  style CASES fill:#F5F3FF,stroke:#8B5CF6,stroke-width:3px,color:#5B21B6
-  linkStyle default stroke:#475569,stroke-width:2px
+  style CASES fill:#FFFFFF,stroke:#CBD5E1,stroke-width:1px,color:#334155
 ```
 
 About 3 minutes of machine time, plus the human decision. The agents only read; the only write is the human
 decision.
 
-### 3. The 15-minute demo flow
+### 4. The 15-minute demo flow
 
 ```mermaid
-%%{init: {"theme":"base","themeVariables":{"fontFamily":"Inter, Segoe UI, Helvetica, sans-serif","fontSize":"15px","lineColor":"#475569","primaryTextColor":"#0F172A","edgeLabelBackground":"#FFFFFF","clusterBkg":"#FFFFFF"}}}%%
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Inter, Segoe UI, Helvetica, sans-serif","lineColor":"#94A3B8","primaryTextColor":"#1E293B","edgeLabelBackground":"#FFFFFF"}}}%%
 flowchart LR
   subgraph S1["Before the workflow · 0–4 min"]
     direction TB
@@ -157,39 +188,14 @@ flowchart LR
     c3 --> c4["14:00 Wrap-up"]
   end
   S1 --> S2 --> S3
-  classDef data fill:#FDE047,stroke:#CA8A04,stroke-width:2px,color:#422006
-  classDef cde fill:#FB923C,stroke:#C2410C,stroke-width:2px,color:#431407
-  classDef lake fill:#38BDF8,stroke:#0369A1,stroke-width:2px,color:#082F49
-  classDef cai fill:#34D399,stroke:#047857,stroke-width:2px,color:#022C22
-  classDef mistral fill:#F472B6,stroke:#BE185D,stroke-width:2px,color:#500724
-  classDef agent fill:#C084FC,stroke:#7E22CE,stroke-width:2px,color:#3B0764
-  classDef ui fill:#818CF8,stroke:#4338CA,stroke-width:2px,color:#1E1B4B
-  classDef human fill:#FACC15,stroke:#A16207,stroke-width:3px,color:#422006
-  classDef start fill:#22C55E,stroke:#15803D,stroke-width:3px,color:#FFFFFF
-  classDef brief fill:#2DD4BF,stroke:#0F766E,stroke-width:2px,color:#042F2E
-  class a1,a2,a3 lake
-  class a4 agent
-  class b1 start
-  class b2 mistral
-  class b3 cai
-  class b4 agent
-  class c1 human
-  class c2 brief
-  class c3 ui
-  class c4 cde
-  style S1 fill:#EFF6FF,stroke:#3B82F6,stroke-width:3px,color:#1E40AF
-  style S2 fill:#F0FDF4,stroke:#22C55E,stroke-width:3px,color:#166534
-  style S3 fill:#FFFBEB,stroke:#F59E0B,stroke-width:3px,color:#92400E
-  linkStyle default stroke:#475569,stroke-width:2px
-```
 
-### The pipeline underneath
-
-```
-data/*.csv ─► hc_fraud_load ─► hc_fraud_silver ─► hc_fraud_gold ─► hc_fraud_explain ─► hc_fraud_llm
-              raw *_10k        silver_*           gold_fraud_*     fraud_explanations   fraud_llm_analysis
-                                     ▲                   (CDV: gold_fraud_cases)
-          hc_fraud_incremental ──────┘ MERGE new + corrected claims (hourly)
+  classDef neutral fill:#F8FAFC,stroke:#94A3B8,stroke-width:1px,color:#1E293B
+  classDef key fill:#FEF9E7,stroke:#D9B44A,stroke-width:1.5px,color:#4D3B00
+  class a1,a2,a3,a4,b2,b3,b4,c2,c3,c4 neutral
+  class b1,c1 key
+  style S1 fill:#FFFFFF,stroke:#CBD5E1,stroke-width:1px,color:#334155
+  style S2 fill:#FFFFFF,stroke:#CBD5E1,stroke-width:1px,color:#334155
+  style S3 fill:#FFFFFF,stroke:#CBD5E1,stroke-width:1px,color:#334155
 ```
 
 ## Repository
