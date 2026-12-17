@@ -58,12 +58,12 @@ demo. That makes the story easy to follow: **the headline, the rule, the claim, 
 
 - **One storyline, no context switching.** The headline schemes are already in the lakehouse as rules. Every screen
   answers the same question: *"would we have paid this claim?"*
-- **The 200 new claims in the workflow contain the same four schemes.** When you click **▶ Run workflow**, the
+- **The 200 new claims in the workflow include new cases of the same schemes.** When you click **▶ Run workflow**, the
   audience sees live claims flagged by rules they already understand.
 - **Each step is explainable in one sentence:**
   - Rule: *"after date of death"*.
   - Evidence: *"2.6× peer price"*.
-  - Agent: *"compared with 20 peers in the same specialty"*.
+  - Agent: *"compared with the peers in the same specialty"*.
   - Human: *"approve the referral"*.
 - **Easy to extend live, if asked.** The DOJ schemes not in the data are each one more Spark rule:
 
