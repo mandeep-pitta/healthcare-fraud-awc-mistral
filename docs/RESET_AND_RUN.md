@@ -45,8 +45,8 @@
    2. Mistral Studio → Workflows → `hc-fraud-prepayment-investigation`
    3. Mistral Studio → Agents → `HC Fraud - Triage Lead`
 7. **Check the baseline in the Console header:** 1,604 flagged cases · $2,339,746 · 681 high risk · 0 reviewed.
-8. **Run the demo:** see [DEMO_RUNBOOK.md](DEMO_RUNBOOK.md). Click **▶ Run workflow** at minute 4, and **✅ Approve**
-   around minute 9.
+8. **Run the demo:** see [DEMO_TALK_TRACK.md](DEMO_TALK_TRACK.md). Click **▶ Run workflow** at step 8 (about 7:30),
+   and **✅ Approve** at step 11 (about 12:00).
 9. **Afterwards:** `python demo/demo.py reset`, so it's ready for the next demo.
 
 ## Tables (schema `healthcare`; `harmony_catalog` in Spark, `harmonycatalog` in Trino and CDV)

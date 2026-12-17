@@ -95,11 +95,10 @@ client.send_review(execution_id, "C10123", "REFERRED_SIU", note="approved", revi
 ### 6. Reset the demo data afterwards
 
 ```bash
-python cde_jobs/cde_deploy.py run hc_fraud_full     # silver/gold back to the 10k baseline
-python cde_jobs/hc_fraud_llm.py --connect cai --mode endpoint --hybrid --model mistral-medium-latest \
-  --endpoint-url https://api.goes02-mistral-cluster.demos.cloudera-labs.com/v1/chat/completions \
-  --api-key-file ~/.mistral/api_key            # removes the test claims' rows, refreshes changed ones
+python demo/demo.py reset      # one CDE job (hc_fraud_reset): baseline data + explanations, decisions and runs cleared
 ```
+Or, with no laptop: CDE → Sessions → cancel `hc-fraud-cai-…`, then Jobs → `hc_fraud_reset` → Run. See
+[RESET_AND_RUN.md](RESET_AND_RUN.md).
 
 ## Status and known issues (as of 2026-12-17)
 

@@ -11,7 +11,10 @@ PY=/tmp/cde_connect_env/bin/python
 
 ---
 
-## ☐ T–30 min: start up (about 5 minutes)
+## ☐ T–60 min: start up (about 5 minutes of work)
+
+Start an hour early: the CDE compute is shared, and a new Spark session can queue when it's busy. Once the
+session is running it's yours for 4 hours, so don't run `reset`, `setup_project.py` or `down` after the 🟢 GO.
 
 | # | Where | Do | Expect |
 |---|---|---|---|
@@ -19,7 +22,7 @@ PY=/tmp/cde_connect_env/bin/python
 | 2 | **CAI** → project `healthcare_claims_fraud` → **Jobs** | Click **Run** on `hc-fraud-workflow-worker` | The run shows *Running*. Ready in about 1 minute; it stops by itself after 12 h |
 | 3 | Mac terminal | `git pull` | Already up to date, or new code |
 | 4 | Mac terminal | `$PY demo/demo.py up` | `[up] Console started → http://127.0.0.1:8501` |
-| 5 | Mac terminal | `$PY demo/demo.py preflight` | The first run creates the Spark session (1–2 min). It ends with **🟢 GO** |
+| 5 | Mac terminal | `$PY demo/demo.py preflight` | The first run creates the Spark session (1–2 min; longer if the compute is busy). It ends with **🟢 GO** |
 | 6 | Browser | Open http://127.0.0.1:8501 | The header shows **1,604 flagged · $2,339,746 · 681 high risk · 0 reviewed** |
 | 7 | Browser | Open Mistral Studio → **Workflows** → `hc-fraud-prepayment-investigation` | |
 | 8 | Browser | Open Mistral Studio → **Agents** → `HC Fraud - Triage Lead` (optional) | |
@@ -33,7 +36,8 @@ PY=/tmp/cde_connect_env/bin/python
 | Baseline claims / Flagged cases / explanations / Decisions | `$PY demo/demo.py reset` (~2 min), or CDE → Jobs → `hc_fraud_reset` → Run, then preflight again |
 | Console | `$PY demo/demo.py up`, then reload the browser tab |
 | CDE compute free | Another job is running. Wait, or look in the CDE UI → Job Runs |
-| Spark Connect session / lakehouse errors | Re-run preflight (it creates a session). Still failing? Check the CDE UI → Sessions |
+| Spark Connect session / lakehouse errors | Re-run preflight (it creates a session). Session stuck in STARTING for more than 10 min? CDE → Job Runs: other users' jobs fill the shared compute. Ask the CDE admin |
+| Dashboard stuck on "Connecting…" | `$PY demo/demo.py up`, then reload the tab |
 
 ## ☐ T–5 min: last check
 
@@ -80,7 +84,7 @@ Short version (about 12 min): skip steps 2–4, and click Run workflow at about 
 | # | Where | Do |
 |---|---|---|
 | 1 | Mac terminal | `$PY demo/demo.py reset` (~2 min), or CDE → Jobs → `hc_fraud_reset` → Run: back to the clean baseline for next time |
-| 2 | Mac terminal | `$PY demo/demo.py down`: stops the Console, cancels the CDE Spark session |
+| 2 | Mac terminal | `$PY demo/demo.py down`: stops the Console and cancels the CDE Spark session, which frees the shared compute |
 | 3 | **CAI** → `healthcare_claims_fraud` → **Jobs** → `hc-fraud-workflow-worker` | Open the running run → **Stop** |
 
 Everything can also run from a CAI session terminal: `python demo/demo.py reset | preflight`. The Console line shows

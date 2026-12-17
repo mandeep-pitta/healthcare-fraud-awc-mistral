@@ -40,10 +40,10 @@ python cai/setup_project.py --load-data  # first time in a new environment: also
 
 It is idempotent: re-run it after pulling new code. It does the following:
 
-1. **CDE:** creates the files resource `hc_fraud_pipeline` and 7 Spark jobs.
+1. **CDE:** creates the files resource `hc_fraud_pipeline` and 8 Spark jobs, including `hc_fraud_reset`.
 2. **Data:** loads the 10k claims, then runs silver, gold and the fraud rules (`hc_fraud_load` + `hc_fraud_full`),
    if missing.
-3. **Mistral explanations:** Spark scores each claim, Mistral writes the text; only new or changed claims are sent.
+3. **Mistral explanations:** Spark scores each claim, Mistral writes the text; only new or changed claims are sent. Then it saves them as the baseline that the reset job restores.
 4. **Mistral Studio:** six agents with the CLE connector and handoffs.
 5. **CAI jobs in this project:** `hc-fraud-workflow-worker`, `hc-fraud-llm-analysis`, `hc-fraud-ask-data`.
 6. **Starts the workflow worker** (a 12-hour job) unless one is already active on the deployment.

@@ -36,12 +36,12 @@ at about 4:00.
 **Have these tabs open, in this order:**
 1. **Console:** http://127.0.0.1:8501 (on the header)
 2. **Anywhere Cloud console:** the services home, and Maui (if enabled)
-3. **CDE:** Resources → `hc_fraud_pipeline`, then **Job Runs** (completed `hc_fraud_load` and `hc_fraud_full`)
+3. **CDE:** Resources → `hc_fraud_pipeline`, then **Job Runs** (completed `hc_fraud_load`, and `hc_fraud_reset` or `hc_fraud_full`)
 4. **Mistral Studio:** Workflows → `hc-fraud-prepayment-investigation`
 
 **In the Console, set Agent workflow** to *New claims = 200, Providers = 3*.
 
-**Don't run CDE jobs live.** The Console's Spark session blocks batch jobs, and `hc_fraud_full` resets the data. Show
+**Don't run CDE jobs live.** The Console's Spark session blocks batch jobs, and `hc_fraud_reset` / `hc_fraud_full` reset the data. Show
 completed runs only.
 
 ---
@@ -114,7 +114,7 @@ actual=10000`.
 > "A Spark job on **Cloudera Data Engineering** loads them into **Bronze** Iceberg tables. Every job checks its own
 > output, so a bad load stops here."
 
-**Click:** the completed **`hc_fraud_full`** run.
+**Click:** the completed **`hc_fraud_reset`** (or `hc_fraud_full`) run. It shows the same Silver and Gold checks.
 
 **Say:**
 > "The next job builds **Silver**, cleaned and typed, and **Gold**, where **four fraud rules** run: phantom billing,
