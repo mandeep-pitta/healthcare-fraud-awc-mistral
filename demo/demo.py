@@ -105,11 +105,14 @@ def preflight():
     check(f"Workflow worker on deployment {wfc.DEPLOYMENT}", (ws.get("active_worker_count") or 0) > 0,
           f"{ws.get('active_worker_count', 0)} active" + ("" if wfc.DEPLOYMENT != "hc-fraud-cai" else
           " (CAI job hc-fraud-workflow-worker; start: python cai/deploy_cai.py start-worker)"))
+    in_cai = bool(os.environ.get("CDSW_PROJECT_ID") or os.environ.get("CDSW_ENGINE_ID"))
+    hint = ("informational in CAI: the Console runs on the presenter's machine" if in_cai
+            else "python demo/demo.py up")
     try:
         code = urllib.request.urlopen(f"http://127.0.0.1:{CONSOLE_PORT}/", timeout=10).status
-        check(f"Console http://127.0.0.1:{CONSOLE_PORT}", code == 200)
+        check(f"Console http://127.0.0.1:{CONSOLE_PORT}", code == 200, warn=in_cai)
     except Exception:  # noqa: BLE001
-        check(f"Console http://127.0.0.1:{CONSOLE_PORT}", False, "python demo/demo.py up")
+        check(f"Console http://127.0.0.1:{CONSOLE_PORT}", False, hint, warn=in_cai)
     print("\n" + ("🟢 GO" if ok_all else "🔴 NO-GO: fix the ❌ items above") + "\n")
     return ok_all
 
