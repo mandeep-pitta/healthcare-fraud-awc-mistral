@@ -147,11 +147,23 @@ def ensure_session(timeout=900):
         time.sleep(10)
 
 
+def _forget_cached_session():
+    """The builder ends in getOrCreate(), which returns PySpark's cached default session. After a reset or expiry
+    that is a client of the dead CDE session (every call -> UNIMPLEMENTED), so drop the cache before reconnecting."""
+    try:
+        from pyspark.sql.connect.session import SparkSession as RemoteSparkSession
+        RemoteSparkSession._default_session = None
+        RemoteSparkSession._active_session.session = None
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def get_spark():
     install_clients()
     write_cde_config()
     sid = ensure_session()
     from cde import CDESparkConnectSession
+    _forget_cached_session()
     spark = CDESparkConnectSession.builder.sessionId(sid).get()
     spark.conf.set("spark.sql.ansi.enabled", "false")
     log(f"connected to session {SESSION} ({sid}), Spark {spark.version}")
