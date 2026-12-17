@@ -18,7 +18,6 @@ A self-contained, end-to-end demo with these layers:
 **Demo docs:**
 - [Prework](docs/PREWORK.md): one-time setup, including loading the 10k CSV files.
 - [Demo day checklist](docs/DEMO_DAY_CHECKLIST.md): start-up, fixes and shutdown.
-- [Talk track](docs/DEMO_TALK_TRACK.md): what to click and what to say.
 - [Reset and run](docs/RESET_AND_RUN.md): rebuild the data step by step.
 
 ### 1. The platform: who does what
