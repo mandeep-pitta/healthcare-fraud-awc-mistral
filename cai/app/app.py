@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # cai/
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # repo root
 import bootstrap  # noqa: E402
 import ask_data  # noqa: E402
 import fraud_data as fd  # noqa: E402
@@ -63,8 +64,9 @@ c[3].metric("High risk", f"{k['high_risk']:,}")
 c[4].metric("Reviewed", f"{k['reviewed']:,}", f"{k['reviewed'] / max(k['cases'], 1):.1%} of cases", delta_color="off")
 c[5].metric("Actioned amount", f"${k['amount_actioned']:,.0f}", f"{k['confirmed'] + k['referred']} claims", delta_color="off")
 
-tab_over, tab_queue, tab_claim, tab_ask, tab_agent, tab_log = st.tabs(
-    ["📊 Overview", "📋 Case queue", "🔎 Claim detail", "💬 Ask the data", "🤖 Investigator agent", "🗂️ Review log"])
+tab_over, tab_queue, tab_claim, tab_ask, tab_agent, tab_wf, tab_log = st.tabs(
+    ["📊 Overview", "📋 Case queue", "🔎 Claim detail", "💬 Ask the data", "🤖 Investigator agent",
+     "🔁 Agent workflow", "🗂️ Review log"])
 
 # ---------------------------------------------------------------------- overview
 with tab_over:
@@ -223,6 +225,103 @@ with tab_agent:
         if any(s["tool"] == "record_decision" for s in res["trace"]):
             refresh()
         st.rerun()
+
+# ---------------------------------------------------------------------- agent workflow (Mistral Studio)
+STATE_ICON = {"pending": "⚪", "running": "🔵", "completed": "🟢", "failed": "🔴", "timed_out": "🔴",
+              "canceled": "⚫", "terminated": "⚫"}
+
+
+def render_run(eid):
+    from mistral_workflows import client as wf
+    s = wf.status(eid)
+    live = wf.live_state(eid) if s["status"] == "RUNNING" else {}
+    res = s.get("result") or {}
+    res = res.get("result", res) if isinstance(res, dict) else {}
+    phase = live.get("phase") or ("completed" if s["status"] == "COMPLETED" else s["status"].lower())
+    st.markdown(f"**Run** `{eid[-12:]}` · **{s['status']}** · phase: **{phase}** · started "
+                f"{str(s['start_time'])[11:19]} UTC")
+    done = sum(1 for x in s["steps"] if x["state"] == "completed")
+    st.progress(done / len(s["steps"]), text=f"{done}/{len(s['steps'])} workflow steps")
+    for x in s["steps"]:
+        secs = f"{x['seconds']}s" if x["seconds"] is not None else ""
+        st.markdown(f"{STATE_ICON.get(x['state'], '⚪')} **{x['title']}** · {x['who']} "
+                    f"<span style='color:gray'>{x['state']} {secs}</span>"
+                    + (f"<br><span style='color:#c00'>{x['error']}</span>" if x["error"] else ""),
+                    unsafe_allow_html=True)
+    tri = live.get("triage") or {}
+    if tri.get("note"):
+        with st.expander(f"🧭 Triage Lead · {tri.get('flagged')} new claims flagged · "
+                         f"${(tri.get('amount_held') or 0):,.0f} held", expanded=False):
+            st.markdown(tri["note"])
+    cases = (live.get("cases") or {}).values()
+    if cases:
+        st.markdown("**Parallel provider investigations** (child workflows `hc-fraud-provider-case`)")
+        cols = st.columns(max(1, len(cases)))
+        for col, c in zip(cols, cases):
+            with col.container(border=True):
+                rounds = " → ".join(f"v{h['version']} {h['verdict']}" for h in c.get("history", []))
+                col.markdown(f"**{c.get('provider_name') or c['provider_id']}** ({c['provider_id']})  \n"
+                             f"{c.get('new_flagged')} new flagged · {c.get('high')} HIGH · ${c.get('amount', 0):,.0f}  \n"
+                             f"{'🔵 ' + c['status'] if c['status'] != 'ready for approval' else '🟢 ready'}"
+                             + (f"  \ncompliance: {rounds}" if rounds else ""))
+                if c.get("memo"):
+                    with col.expander("Referral memo"):
+                        st.markdown(c["memo"])
+    awaiting = [cid for cid in live.get("awaiting", []) if cid not in (live.get("decisions") or {})]
+    if s["status"] == "RUNNING" and awaiting:
+        st.warning(f"⏸ The workflow is waiting for an SIU decision on {len(awaiting)} case(s).")
+        for cid in awaiting:
+            c = next((x for x in cases if x.get("claim_id") == cid), {})
+            b1, b2, b3, b4 = st.columns([2, 1, 1, 1])
+            b1.markdown(f"**{cid}** · {c.get('provider_name', '')} · compliance **{c.get('verdict')}**")
+            for col, (label, dec) in zip((b2, b3, b4), (("✅ Approve referral", "REFERRED_SIU"),
+                                                       ("📄 Request info", "NEEDS_INFO"),
+                                                       ("✖ Reject", "FALSE_POSITIVE"))):
+                if col.button(label, key=f"{eid}-{cid}-{dec}"):
+                    wf.send_review(eid, cid, dec, note=f"Decided in Fraud Case Console by {REVIEWER}", reviewer=REVIEWER)
+                    st.toast(f"{dec} sent for {cid}")
+    for cid, d in (live.get("decisions") or {}).items():
+        st.markdown(f"🧑‍⚖️ {cid}: **{d['decision']}** by {d['reviewer']}")
+    brief = live.get("brief") or res.get("brief")
+    if brief:
+        with st.expander("📈 Executive brief (Executive Briefer)", expanded=True):
+            st.markdown(brief)
+    if s["status"] == "COMPLETED" and res:
+        st.success(f"{res.get('flagged')} of {res.get('new_claims')} new claims flagged · "
+                   f"${(res.get('amount_held') or 0):,.0f} held · decisions: "
+                   + ", ".join(f"{c['claim']} {c['decision']}" for c in res.get("cases", [])))
+    return s["status"]
+
+
+with tab_wf:
+    if not mistral_agent.configured():
+        st.info("Set MISTRAL_API_KEY (or ~/.mistral/api_key) to use the Mistral Studio workflow.")
+    else:
+        from mistral_workflows import client as wf
+        st.caption("Runs the Mistral Studio workflow **hc-fraud-prepayment-investigation** (worker deployment "
+                   f"`{wf.DEPLOYMENT}`): CDE ingests new claims → Spark scores, Mistral explains → **Triage Lead** → one "
+                   "parallel child workflow per provider (**Provider Investigator** → **SIU Referral Writer** ⟲ "
+                   "**Compliance Reviewer**) → **your approval** → decisions in Iceberg → **Executive Briefer**. "
+                   "Agents query the lakehouse through the CLE connector (read-only).")
+        c1, c1b, c2, c3 = st.columns([1, 1, 1, 3])
+        n = c1.number_input("New claims", 50, 500, 200, step=50)
+        top = c1b.number_input("Providers", 1, 5, 3)
+        if c2.button("▶ Run workflow", type="primary"):
+            st.session_state["wf_eid"] = wf.start(n, investigate_top=top)
+            st.toast("Workflow started")
+        recent = wf.runs(10)
+        labels = {e["execution_id"]: f"{e['start_time'][5:16].replace('T', ' ')} · {e['status']}" for e in recent}
+        if recent:
+            pick = c3.selectbox("Run", list(labels), format_func=labels.get,
+                                index=list(labels).index(st.session_state["wf_eid"])
+                                if st.session_state.get("wf_eid") in labels else 0)
+            st.session_state["wf_eid"] = pick
+        eid = st.session_state.get("wf_eid")
+        if eid:
+            live = (labels.get(eid, "").endswith("RUNNING")) or eid not in labels
+            st.fragment(run_every=5 if live else None)(render_run)(eid)
+        else:
+            st.info("No runs yet. Start one above; it takes about 5 minutes.")
 
 # ---------------------------------------------------------------------- review log
 with tab_log:

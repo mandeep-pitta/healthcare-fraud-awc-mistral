@@ -100,41 +100,109 @@ def _call(method, path, **kw):
     return r.json()
 
 
-def agent_spec():
-    return {"name": AGENT_NAME, "model": MODEL,
-            "description": "Investigates healthcare claims fraud with read-only SQL on the Cloudera lakehouse "
-                           "(harmonycatalog.healthcare) via the goes02 AWS CLE connector.",
-            "instructions": INSTRUCTIONS,
-            "completion_args": {"temperature": 0.1},
-            "tools": [{"type": "connector", "connector_id": CONNECTOR,
-                       "tool_configuration": {"include": READ_ONLY_TOOLS}}]}
+CONNECTOR_TOOL = {"type": "connector", "connector_id": CONNECTOR, "tool_configuration": {"include": READ_ONLY_TOOLS}}
+COMMON = INSTRUCTIONS[INSTRUCTIONS.index("DATA -"):INSTRUCTIONS.index("ANSWER FORMAT")]
+STYLE = ('Refer to providers and patients by name or id and as "the provider" / "the patient"; never assume gender. '
+         "Never invent numbers, claim ids or names.")
+
+# The SIU desk: four specialised agents, chained with handoffs (triage -> investigator -> writer -> compliance).
+TEAM = {
+    "triage": {
+        "name": "HC Fraud - Triage Lead",
+        "description": "Pre-payment triage: decides which newly flagged claims to deny/refer, pend or pay, and which "
+                       "provider to investigate first.",
+        "tools": [CONNECTOR_TOOL], "handoffs": ["investigator"],
+        "instructions": "You are the pre-payment review lead at a health plan. Before claims are paid you build the "
+                        "triage queue from the data you query.\n" + COMMON +
+                        "OUTPUT (markdown, max 200 words): counts and dollars to DENY+REFER (HIGH), PEND for records "
+                        "(MEDIUM) and PAY+monitor (LOW); dominant schemes; the provider to investigate first and why. "
+                        "If the user wants the provider investigated, hand off to the Provider Investigator. " + STYLE},
+    "investigator": {
+        "name": "HC Fraud - Provider Investigator",
+        "description": "Builds the case on one provider: flag rate versus specialty peers, billing pattern over time, "
+                       "fraud mix, patients involved.",
+        "tools": [CONNECTOR_TOOL], "handoffs": ["writer"],
+        "instructions": "You are an SIU investigator building a case on one provider.\n" + COMMON +
+                        "OUTPUT (markdown, max 300 words + one table): flag rate vs specialty peers, flagged dollars, "
+                        "fraud mix, notable claims, and a clear refer / do-not-refer recommendation. If asked to write "
+                        "the referral, hand off to the SIU Referral Writer. " + STYLE},
+    "writer": {
+        "name": "HC Fraud - SIU Referral Writer",
+        "description": "Writes the formal Special Investigations Unit referral memo from verified facts.",
+        "tools": [], "handoffs": ["compliance"],
+        "instructions": "You write Special Investigations Unit (SIU) referral memos for a health plan, using ONLY the "
+                        "facts provided in the conversation (claim, evidence, provider profile, investigation). "
+                        "Memo (markdown, max 300 words): header (claim, provider, patient, service date, billed "
+                        "amount), suspected scheme, basis for referral citing the evidence numbers, provider pattern "
+                        "versus specialty peers, documents requested, recommended action. When you are given a memo and "
+                        "a list of compliance issues, return the corrected memo only, fixing exactly those issues and "
+                        "changing nothing that was correct. When the memo is done and the user wants it reviewed, hand "
+                        "off to the Compliance Reviewer. " + STYLE},
+    "compliance": {
+        "name": "HC Fraud - Compliance Reviewer",
+        "description": "Verifies every number, date and code in a referral memo against the lakehouse before it is sent.",
+        "tools": [CONNECTOR_TOOL], "handoffs": [],
+        "instructions": "You are a compliance reviewer. Verify every factual statement in the memo you are given "
+                        "(amounts, dates, codes, counts, rates, names) - against the facts provided AND by querying "
+                        "the lakehouse yourself where possible.\n" + COMMON +
+                        'Respond with JSON only: {"verdict": "PASS" or "ISSUES", "issues": [string], '
+                        '"checked_items": integer, "queries_run": integer}. PASS only if everything is supported.'},
+}
+TEAM["briefer"] = {
+    "name": "HC Fraud - Executive Briefer",
+    "description": "Turns a workflow run's results into a one-page executive brief for payment-integrity leadership.",
+    "tools": [], "handoffs": [],
+    "instructions": "You write one-page executive briefs (markdown, max 220 words) for health-plan payment-integrity "
+                    "leadership, using ONLY the run results provided: headline (dollars held back before payment, cases "
+                    "referred to SIU), what was found (schemes, providers), decisions taken and by whom, what is "
+                    "pending, and 2-3 recommended next actions. No speculation beyond the data. " + STYLE}
+TEAM["investigator_general"] = {"name": AGENT_NAME, "tools": [CONNECTOR_TOOL], "handoffs": [],
+                                "description": "Investigates healthcare claims fraud with read-only SQL on the Cloudera "
+                                               "lakehouse (harmonycatalog.healthcare) via the goes02 AWS CLE connector.",
+                                "instructions": INSTRUCTIONS}
 
 
-def find_agent():
+def _list_agents():
     agents = _call("GET", "/v1/agents", params={"page_size": 100})
-    agents = agents if isinstance(agents, list) else agents.get("data", agents.get("items", []))
-    return next((a for a in agents if a.get("name") == AGENT_NAME), None)
+    return agents if isinstance(agents, list) else agents.get("data", agents.get("items", []))
 
 
-def deploy():
-    """Create the agent, or update it in place if one with the same name exists (returns the agent id)."""
-    spec, existing = agent_spec(), find_agent()
+def find_agent(name=AGENT_NAME):
+    return next((a for a in _list_agents() if a.get("name") == name), None)
+
+
+def _upsert(spec):
+    existing = find_agent(spec["name"])
     if existing:
         a = _call("PATCH", f"/v1/agents/{existing['id']}", json=spec)
-        print(f"[mistral] updated agent '{AGENT_NAME}' {a['id']} (version {a.get('version')})")
+        print(f"[mistral] updated agent '{spec['name']}' {a['id']} (version {a.get('version')})")
     else:
         a = _call("POST", "/v1/agents", json=spec)
-        print(f"[mistral] created agent '{AGENT_NAME}' {a['id']}")
+        print(f"[mistral] created agent '{spec['name']}' {a['id']}")
     return a["id"]
 
 
-def agent_id():
-    aid = os.environ.get("MISTRAL_AGENT_ID")
-    if aid:
-        return aid
-    a = find_agent()
+def deploy():
+    """Create/update the general investigator and the four-agent SIU desk, then wire the handoffs."""
+    ids = {}
+    for key, t in TEAM.items():
+        ids[key] = _upsert({"name": t["name"], "model": MODEL, "description": t["description"],
+                            "instructions": t["instructions"], "completion_args": {"temperature": 0.1},
+                            "tools": t["tools"]})
+    for key, t in TEAM.items():
+        if t["handoffs"]:
+            _call("PATCH", f"/v1/agents/{ids[key]}", json={"handoffs": [ids[h] for h in t["handoffs"]]})
+            print(f"[mistral] handoffs {t['name']} -> {[TEAM[h]['name'] for h in t['handoffs']]}")
+    return ids
+
+
+def agent_id(name=None):
+    if not name and os.environ.get("MISTRAL_AGENT_ID"):
+        return os.environ["MISTRAL_AGENT_ID"]
+    name = TEAM[name]["name"] if name in TEAM else (name or AGENT_NAME)
+    a = find_agent(name)
     if not a:
-        raise RuntimeError(f"agent '{AGENT_NAME}' not found; run: python cai/mistral_agent.py deploy")
+        raise RuntimeError(f"agent '{name}' not found; run: python cai/mistral_agent.py deploy")
     return a["id"]
 
 
@@ -160,13 +228,14 @@ def _parse(d):
             "conversation_id": d.get("conversation_id"), "usage": d.get("usage", {})}
 
 
-def ask(question, conversation_id=None):
-    """Ask the agent; pass the returned conversation_id to continue the same conversation."""
+def ask(question, conversation_id=None, agent=None):
+    """Ask an agent (TEAM key such as 'triage', or an agent name; default the general investigator).
+    Pass the returned conversation_id to continue the same conversation."""
     t0 = time.time()
     if conversation_id:
         d = _call("POST", f"/v1/conversations/{conversation_id}", json={"inputs": question, "store": True})
     else:
-        d = _call("POST", "/v1/conversations", json={"agent_id": agent_id(), "inputs": question, "store": True})
+        d = _call("POST", "/v1/conversations", json={"agent_id": agent_id(agent), "inputs": question, "store": True})
     r = _parse(d)
     r["latency_ms"] = int((time.time() - t0) * 1000)
     return r

@@ -1,11 +1,17 @@
-# mp-cde: healthcare claims fraud pipeline on Cloudera Anywhere Cloud
+# mp-cde: healthcare claims fraud on Cloudera Anywhere Cloud + Mistral AI
 
-A self-contained demo with these stages:
-1. Synthetic claims data is loaded into Iceberg tables with **Cloudera Data Engineering (CDE)** Spark jobs.
-2. The data is cleaned, and fraud rules flag suspicious claims.
-3. A simulated (or real) LLM explains each case.
-4. **Airflow** orchestrates the jobs.
-5. The results are served through Trino and **Cloudera Data Visualization (CDV)**.
+A self-contained, end-to-end demo with these layers:
+1. **Cloudera Data Engineering (CDE):** Spark 4.1 jobs load synthetic claims into Iceberg v3, clean them, and flag
+   fraud with auditable rules.
+2. **LLM analysis:** Spark keeps the risk score. Mistral (or a simulated model) writes a grounded explanation per
+   case.
+3. **Cloudera AI (CAI):** a CAI job runs the LLM step; text-to-SQL uses SQLCoder on CAI Inference; a notebook for
+   analysts.
+4. **Mistral Studio:** five specialised agents work on the lakehouse through the **CLE MCP connector**, and
+   **Mistral Workflows** orchestrate them: parallel investigations, a self-correcting review loop and a human
+   approval gate.
+5. **Fraud Case Console** (Streamlit): KPIs, case queue, decisions, agent chat and the live workflow view.
+6. **Airflow** DAGs and **Trino / CDV** dashboards.
 
 ```
 data/*.csv ─► hc_fraud_load ─► hc_fraud_silver ─► hc_fraud_gold ─► hc_fraud_explain ─► hc_fraud_llm
@@ -26,7 +32,26 @@ data/*.csv ─► hc_fraud_load ─► hc_fraud_silver ─► hc_fraud_gold ─�
 | `dags/hc_fraud_local/` | CDE API client plus a stand-in operator, so the DAGs also run outside Cloudera Workflow Orchestrator |
 | `docs/MISTRAL_DEMO.md` | **Demo script**: Mistral agent over the CLE connector, hybrid explanations, talk track and proof points |
 | `docs/LLM_SIMULATION.md` | How to simulate an LLM in a Spark job, and how to switch to a real endpoint |
-| `cai/` | Cloudera AI layer: LLM analysis job, investigator agent and the Streamlit Fraud Case Console (see [cai/README.md](cai/README.md)) |
+| `cai/` | Cloudera AI layer: LLM analysis job, agents, text-to-SQL, Streamlit Fraud Case Console (see [cai/README.md](cai/README.md)) |
+| `cai/mistral_agent.py` | Deploys the five Mistral Studio agents (CLE connector, handoffs); `ask()` for conversations |
+| `mistral_workflows/` | Mistral Workflows: `hc-fraud-prepayment-investigation` + child `hc-fraud-provider-case`, worker, client (see [docs/MISTRAL_WORKFLOWS.md](docs/MISTRAL_WORKFLOWS.md)) |
+| `docs/MISTRAL_WORKFLOWS.md` | **Studio agents + workflows: setup, run, human approval, reset, status** |
+
+## Setup from scratch (in order)
+
+| # | Step | Command / where | Details |
+|---|---|---|---|
+| 1 | Python 3.14 env + clients | `uv venv --seed --python 3.14 .venv`, then `pip install <pyspark_client.tar.gz> <cdeconnect-*.tar.gz> mistralai-workflows==4.2.1 streamlit requests` | the tarballs come from CDE → Sessions → Connect |
+| 2 | Credentials | `~/.cde/config.yaml`, `~/.cde/credentials`, `~/.mistral/api_key`, `~/.cai/credentials`, optionally `~/.cai/inference_token` (all mode 600) | below + [docs/MISTRAL_WORKFLOWS.md](docs/MISTRAL_WORKFLOWS.md) |
+| 3 | CDE jobs + data | `python cde_jobs/cde_deploy.py deploy && python cde_jobs/cde_deploy.py pipeline` | section 1 |
+| 4 | Mistral explanations | `python cde_jobs/hc_fraud_llm.py --connect cai --mode endpoint --hybrid ...` or `python cai/deploy_cai.py run-job` | section 3, [docs/MISTRAL_DEMO.md](docs/MISTRAL_DEMO.md) |
+| 5 | CAI project (optional) | `python cai/deploy_cai.py deploy` | [cai/README.md](cai/README.md) |
+| 6 | Mistral Studio agents | `python cai/mistral_agent.py deploy` | [docs/MISTRAL_WORKFLOWS.md](docs/MISTRAL_WORKFLOWS.md) |
+| 7 | Workflow worker | `caffeinate -i python mistral_workflows/run.py worker` | keep it running |
+| 8 | Console | `streamlit run cai/app/app.py` → http://localhost:8501 | section 3 |
+| 9 | Demo | follow [docs/MISTRAL_DEMO.md](docs/MISTRAL_DEMO.md); reset with `hc_fraud_full` afterwards | |
+
+Never commit credential files. The code reads them from `~/` or from environment variables only.
 
 ## Prerequisites
 

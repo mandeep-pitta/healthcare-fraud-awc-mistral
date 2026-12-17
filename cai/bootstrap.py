@@ -86,20 +86,26 @@ def write_cde_config():
 
 
 def ensure_session(timeout=900):
-    """Return the id of a RUNNING Spark Connect session named SESSION, creating it if needed."""
+    """Return the id of a RUNNING Spark Connect session named SESSION or SESSION-<suffix>, creating one if needed.
+
+    CDE keeps a name reserved after its session is cancelled or expires (409 "session already exists"), so new
+    sessions get a timestamp suffix and are found by prefix.
+    """
     from hc_fraud_local import cde_api
     t0 = time.time()
     while True:
         sessions = cde_api.call("GET", "/sessions", params={"limit": 100}).get("sessions", [])
-        mine = [s for s in sessions if s.get("name") == SESSION]
-        live = [s for s in mine if s.get("status") in ("RUNNING", "STARTING", "PENDING")]
+        mine = [s for s in sessions if s.get("name") == SESSION or str(s.get("name", "")).startswith(SESSION + "-")]
+        live = sorted([s for s in mine if s.get("status") in ("RUNNING", "STARTING", "PENDING")],
+                      key=lambda s: s.get("created", ""), reverse=True)
         running = [s for s in live if s["status"] == "RUNNING"]
         if running:
             return running[0]["id"]
         if not live:
-            log(f"creating CDE Spark Connect session {SESSION} on {COMPUTE} (ttl {TTL})")
+            name = f"{SESSION}-{time.strftime('%m%d%H%M', time.gmtime())}"
+            log(f"creating CDE Spark Connect session {name} on {COMPUTE} (ttl {TTL})")
             cde_api.call("POST", "/sessions", json={
-                "name": SESSION, "type": "spark-connect", "computeId": COMPUTE, "ttl": TTL,
+                "name": name, "type": "spark-connect", "computeId": COMPUTE, "ttl": TTL,
                 "description": "Healthcare fraud: CAI agent / app / LLM job",
                 # LLM calls run as Python UDF tasks: give the session real parallelism (a single 1-core
                 # executor serialises them and blocks interactive queries from the agent / console)

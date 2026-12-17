@@ -268,6 +268,8 @@ def main():
     ap.add_argument("--full-refresh", action="store_true", help="re-run every claim, ignoring unchanged prompts")
     ap.add_argument("--cost-per-1k-tokens", type=float, default=0.002, help="for the cost estimate only")
     ap.add_argument("--connect", default=None, help="CDE Spark Connect session name")
+    ap.add_argument("--min-claim-id", default=None,
+                    help="only analyse claims with claim_id >= this (e.g. a new batch); others keep their current analysis")
     ap.add_argument("--hybrid", action="store_true",
                     help="endpoint mode: Spark keeps risk score/level/action, the model writes only the explanation")
     ap.add_argument("--no-json-mode", action="store_true", help="do not send response_format=json_object")
@@ -289,6 +291,8 @@ def main():
     if spark.catalog.tableExists(TARGET) and not a.full_refresh:
         done = spark.table(TARGET).filter("status = 'ok'").select("claim_id", "prompt_hash")
         todo = prompts.join(done, ["claim_id", "prompt_hash"], "left_anti")   # only new / changed prompts
+    if a.min_claim_id:
+        todo = todo.filter(F.col("claim_id") >= a.min_claim_id)
     if a.limit:
         todo = todo.orderBy("claim_id").limit(a.limit)
     n = todo.count()
