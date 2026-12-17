@@ -167,3 +167,6 @@ or `RULE+LABEL`.
 | `No plan for TableReference` on MERGE | A Spark 4.1 bug; the jobs already stage MERGE sources into `stg_*` tables |
 | Python UDF output is generic | Fraud labels must be the plural names; silver normalises them |
 | CDV shows no `amount` measure | Use `gold_fraud_cases`, where `amount` is a double |
+
+
+**Reset to a full working demo, step by step:** [docs/RESET_AND_RUN.md](docs/RESET_AND_RUN.md)

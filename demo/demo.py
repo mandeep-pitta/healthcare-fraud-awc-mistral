@@ -136,10 +136,12 @@ def reset():
             s.sql(f"DELETE FROM {t} WHERE true")
     print("[reset] 3/3 Mistral explanations: drop test claims, refresh changed ones (can take ~10 min)")
     import mistral_agent
+    # works on a laptop (~/.mistral/api_key) and in a CAI session (MISTRAL_API_KEY env, clients in bootstrap.PYLIB)
+    env = {**os.environ, "LLM_API_KEY": mistral_agent._key(), "PIP_USER": "0",
+           "PYTHONPATH": os.pathsep.join(p for p in (bootstrap.PYLIB, os.environ.get("PYTHONPATH", "")) if p)}
     rc = subprocess.run([PY, os.path.join(REPO, "cde_jobs", "hc_fraud_llm.py"), "--connect", "cai", "--mode", "endpoint",
                          "--hybrid", "--model", mistral_agent.MODEL, "--parallelism", "8", "--endpoint-url",
-                         mistral_agent.API + "/v1/chat/completions", "--api-key-file",
-                         os.path.expanduser("~/.mistral/api_key")]).returncode
+                         mistral_agent.API + "/v1/chat/completions"], env=env).returncode
     if rc:
         sys.exit("[reset] LLM refresh failed")
     if procs(f"streamlit run cai/app/app.py --server.port {CONSOLE_PORT}"):
