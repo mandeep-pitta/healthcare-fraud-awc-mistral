@@ -166,35 +166,38 @@ flowchart TB
 About 3 minutes of machine time, plus the human decision. The agents only read; the only write is the human
 decision.
 
-### 4. The 15-minute demo flow
+### 4. The demo flow: 13 steps, about 16 minutes ([talk track](docs/DEMO_TALK_TRACK.md))
 
 ```mermaid
 %%{init: {"theme":"base","themeVariables":{"fontFamily":"Inter, Segoe UI, Helvetica, sans-serif","lineColor":"#94A3B8","primaryTextColor":"#1E293B","edgeLabelBackground":"#FFFFFF"}}}%%
 flowchart LR
-  subgraph S1["Before the workflow · 0–4 min"]
+  subgraph S1["Problem + platform · 0–4:30"]
     direction TB
-    a1["0:00 Hook + KPIs<br/>1,604 cases · $2.34M"] --> a2["1:00 Case queue<br/>→ claim C05977"]
-    a2 --> a3["1:30 Claim detail<br/>Spark decides, Mistral explains"]
-    a3 --> a4["2:30 Investigator agent<br/>SQL via the CLE connector"]
+    s1["1 · 0:00 The hook<br/>DOJ 2026: $6.5B, 455 charged"] --> s2["2 · 1:00 Cloudera Anywhere Cloud<br/>hybrid · modular · sovereign"]
+    s2 --> s3["3 · 2:30 Cloudera Maui<br/>agents run the platform"]
+    s3 --> s4["4 · 3:00 Spark data load<br/>CSV → Bronze → Silver → Gold"]
   end
-  subgraph S2["While it runs · 4–9 min"]
+  subgraph S2["The investigator's view · 4:30–8:00"]
     direction TB
-    b1["4:00 ▶ Run workflow"] --> b2["4:30 Studio:<br/>execution + child runs"]
-    b2 --> b3["5:00 Ask the data<br/>text-to-SQL"]
-    b3 --> b4["6:30 Agent team<br/>3 cases · compliance PASS"]
+    s5["5 · 4:30 Fraud picture<br/>1,604 cases · $2.34M"] --> s6["6 · 5:30 One case: C05977<br/>Spark decides, Mistral explains"]
+    s6 --> s7["7 · 6:30 Investigator agent<br/>read-only SQL"]
+    s7 --> s8["8 · 7:30 ▶ Run workflow"]
   end
-  subgraph S3["Close the loop · 9–14 min"]
+  subgraph S3["Agents + human · 8:00–16:00"]
     direction TB
-    c1["9:00 ✅ Approve each case"] --> c2["9:30 Executive brief"]
-    c2 --> c3["12:00 🔄 KPIs moved<br/>Review log = audit trail"]
-    c3 --> c4["14:00 Wrap-up"]
+    s9["9 · 8:00 Ask the data<br/>text-to-SQL"] --> s10["10 · 10:00 Agent team<br/>parallel · self-checking"]
+    s10 --> s11["11 · 12:00 ✅ Human decision"]
+    s11 --> s12["12 · 12:30 Brief + audit trail"]
+    s12 --> s13["13 · 15:00 Wrap-up"]
   end
   S1 --> S2 --> S3
 
   classDef neutral fill:#F8FAFC,stroke:#94A3B8,stroke-width:1px,color:#1E293B
+  classDef cloudera fill:#FFF4EC,stroke:#E8A87C,stroke-width:1px,color:#5A2E0E
   classDef key fill:#FEF9E7,stroke:#D9B44A,stroke-width:1.5px,color:#4D3B00
-  class a1,a2,a3,a4,b2,b3,b4,c2,c3,c4 neutral
-  class b1,c1 key
+  class s1,s5,s6,s7,s9,s10,s12,s13 neutral
+  class s2,s3,s4 cloudera
+  class s8,s11 key
   style S1 fill:#FFFFFF,stroke:#CBD5E1,stroke-width:1px,color:#334155
   style S2 fill:#FFFFFF,stroke:#CBD5E1,stroke-width:1px,color:#334155
   style S3 fill:#FFFFFF,stroke:#CBD5E1,stroke-width:1px,color:#334155

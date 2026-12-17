@@ -23,7 +23,7 @@ PY=/tmp/cde_connect_env/bin/python
 | 6 | Browser | Open http://127.0.0.1:8501 | The header shows **1,604 flagged · $2,339,746 · 681 high risk · 0 reviewed** |
 | 7 | Browser | Open Mistral Studio → **Workflows** → `hc-fraud-prepayment-investigation` | |
 | 8 | Browser | Open Mistral Studio → **Agents** → `HC Fraud - Triage Lead` (optional) | |
-| 9 | Browser (only with Part 1 of the talk track) | CDE → **Resources** → `hc_fraud_pipeline`; CDE → **Job Runs** with a completed `hc_fraud_load` and `hc_fraud_full`; Hue with the check query | Show completed runs; don't run CDE jobs live |
+| 9 | Browser (talk-track steps 2–4) | CDE → **Resources** → `hc_fraud_pipeline`; CDE → **Job Runs** with a completed `hc_fraud_load` and `hc_fraud_full`; Hue with the check query | Show completed runs; don't run CDE jobs live |
 
 **If preflight is not 🟢 GO:**
 
@@ -43,23 +43,25 @@ PY=/tmp/cde_connect_env/bin/python
 
 ---
 
-## ☐ The demo (15 minutes): full script in [DEMO_RUNBOOK.md](DEMO_RUNBOOK.md)
+## ☐ The demo (about 16 minutes): full script in [DEMO_TALK_TRACK.md](DEMO_TALK_TRACK.md)
 
-| Min | Screen | Do |
-|---|---|---|
-| 0:00 | Console header | KPIs: 1,604 suspicious claims, $2.3M, 10,000 claims, 4 Spark rules |
-| 1:00 | **📋 Case queue** → **C05977** → **🔎 Claim detail** | Explanation + evidence JSON: "Spark scored it, Mistral explained it" |
-| 2:30 | **🤖 Investigator agent** (Mistral connector) | *"Which 3 providers look most suspicious compared with their specialty peers, and why?"* Open the tool-call panel |
-| **4:00** | **🔁 Agent workflow** | **▶ Run workflow** |
-| 4:30 | Studio Workflows tab | The run and its child runs |
-| 5:00 | **💬 Ask the data** | *"Total flagged amount per state, highest first"* |
-| 6:30 | **🔁 Agent workflow** | 3 case cards, compliance PASS, "waiting for an SIU decision" |
-| 8:00 | A case → **Referral memo** | Every number comes from the evidence |
-| **9:00** | Each case | **✅ Approve referral** (or 📄 Request info) |
-| 9:30 | **📈 Executive brief** | Holds versus SIU referrals |
-| 12:00 | 🔄 Refresh → **🗂️ Review log** | The KPIs moved; your name is in the audit trail |
-| 13:00 | Studio Agent tab (optional) | *"build today's queue and investigate the worst provider"* |
-| 14:00 | Wrap-up | Governed lakehouse + Mistral agents + human in the loop |
+| # | Time | Screen | Do |
+|---|---|---|---|
+| 1 | 0:00 | Console header | The hook: DOJ 2026, $6.5B, pay-and-chase |
+| 2 | 1:00 | Anywhere Cloud console | Hybrid · modular · sovereign · zero-copy |
+| 3 | 2:30 | Maui | Agents run the platform; nothing changes until you approve |
+| 4 | 3:00 | CDE | Completed `hc_fraud_load` + `hc_fraud_full` runs: Bronze → Silver → Gold |
+| 5 | 4:30 | **📋 Case queue** | 1,604 cases, $2.3M, 681 high risk |
+| 6 | 5:30 | **C05977** → **🔎 Claim detail** | 100 days after death, 2.6× peer price; Spark decides, Mistral explains |
+| 7 | 6:30 | **🤖 Investigator agent** | *"Which 3 providers look most suspicious…"* + tool-call panel |
+| **8** | **7:30** | **🔁 Agent workflow** | **▶ Run workflow** |
+| 9 | 8:00 | **💬 Ask the data** | *"Total flagged amount per state, highest first"* |
+| 10 | 10:00 | **🔁 Agent workflow** | Phases, 3 case cards, a referral memo |
+| **11** | **12:00** | Each case | **✅ Approve referral** |
+| 12 | 12:30 | **📈 Executive brief** → 🔄 → **🗂️ Review log** | Audit trail, KPIs moved |
+| 13 | 15:00 | Console header | Wrap-up |
+
+Short version (about 12 min): skip steps 2–4, and click Run workflow at about 4:00.
 
 **During the demo, if something goes wrong:**
 
