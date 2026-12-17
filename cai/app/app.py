@@ -320,13 +320,16 @@ with tab_wf:
             st.toast("Workflow started")
         recent = wf.runs(25)
         try:   # hide runs from before the last demo reset (their decisions were cleared)
-            since = cached("last_reset_epoch")
+            since = run(fd.last_reset_epoch)
         except Exception:  # noqa: BLE001
             since = 0
         if since:
             from datetime import datetime
-            recent = [e for e in recent if datetime.fromisoformat(e["start_time"].replace("Z", "+00:00")).timestamp()
-                      >= since][:10]
+            before = {e["execution_id"] for e in recent
+                      if datetime.fromisoformat(e["start_time"].replace("Z", "+00:00")).timestamp() < since}
+            recent = [e for e in recent if e["execution_id"] not in before][:10]
+            if st.session_state.get("wf_eid") in before:   # the run this browser had open predates the reset
+                st.session_state.pop("wf_eid")
         labels = {e["execution_id"]: f"{e['start_time'][5:16].replace('T', ' ')} · {e['status']}" for e in recent}
         if recent:
             pick = c3.selectbox("Run", list(labels), format_func=labels.get,
