@@ -55,19 +55,44 @@ def sh(args, **kw):
 
 # --------------------------------------------------------------------------- CAI API from inside the project
 def cai_api():
+    """CAI API v2 client for the CURRENT project. Tries, in order:
+    1. CAI_API_KEY (a user API key: User Settings -> API Keys) on CAI_URL or the workbench domain
+    2. the injected CDSW_APIV2_KEY on the internal API address (CDSW_API_URL), which avoids the Knox gateway
+    3. the injected CDSW_APIV2_KEY on the workbench domain
+    """
     import requests
-    base = (os.environ.get("CAI_URL") or f"https://{os.environ.get('CDSW_DOMAIN', '')}").rstrip("/") + "/api/v2"
-    key = os.environ.get("CAI_API_KEY") or os.environ.get("CDSW_APIV2_KEY")
-    if not key or "https:///" in base:
-        raise RuntimeError("CAI API not reachable: set CAI_URL and CAI_API_KEY as project environment variables")
-    H = {"Authorization": f"Bearer {key}"}
+    domain = (os.environ.get("CAI_URL") or (f"https://{os.environ['CDSW_DOMAIN']}" if os.environ.get("CDSW_DOMAIN")
+                                            else "")).rstrip("/")
+    internal = os.environ.get("CDSW_API_URL", "").split("/api/")[0].rstrip("/")
+    candidates = []
+    if os.environ.get("CAI_API_KEY") and domain:
+        candidates.append(("CAI_API_KEY", domain, os.environ["CAI_API_KEY"]))
+    if os.environ.get("CDSW_APIV2_KEY"):
+        if internal:
+            candidates.append(("CDSW_APIV2_KEY @ internal API", internal, os.environ["CDSW_APIV2_KEY"]))
+        if domain:
+            candidates.append(("CDSW_APIV2_KEY @ workbench domain", domain, os.environ["CDSW_APIV2_KEY"]))
+    tried = []
+    for label, host, key in candidates:
+        H = {"Authorization": f"Bearer {key}"}
+        try:
+            r = requests.get(f"{host}/api/v2/runtimes", headers=H, params={"page_size": 1}, timeout=30)
+        except requests.RequestException as e:
+            tried.append(f"{label}: {type(e).__name__}")
+            continue
+        if r.ok:
+            print(f"[setup]   CAI API via {label}")
+            base = host + "/api/v2"
 
-    def call(method, path, ok=(200, 201, 204), **kw):
-        r = requests.request(method, base + path, headers=H, timeout=60, **kw)
-        if r.status_code not in ok:
-            raise RuntimeError(f"CAI {method} {path} -> {r.status_code}: {r.text[:300]}")
-        return r.json() if r.content else {}
-    return call
+            def call(method, path, ok=(200, 201, 204), _H=H, _base=base, **kw):
+                resp = requests.request(method, _base + path, headers=_H, timeout=60, **kw)
+                if resp.status_code not in ok:
+                    raise RuntimeError(f"CAI {method} {path} -> {resp.status_code}: {resp.text[:300]}")
+                return resp.json() if resp.content else {}
+            return call
+        tried.append(f"{label}: HTTP {r.status_code}")
+    raise RuntimeError("CAI API not reachable from this session (" + "; ".join(tried or ["no credentials"]) + "). "
+                       "Add CAI_API_KEY (CAI > User Settings > API Keys) as an environment variable and re-run.")
 
 
 def project_id(call):

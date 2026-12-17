@@ -27,7 +27,7 @@ worker. No laptop is needed, except a browser to view the Console, which runs wh
 | `HC_CDE_COMPUTE` | | `goes02-cde-cde-compute` (default) |
 | `HC_SPARK_CATALOG` / `HC_CATALOG_WAREHOUSE` | | `harmony_catalog` / `harmonycatalog` (defaults) |
 | `HC_WF_DEPLOYMENT` | | `hc-fraud-cai` (default): the Mistral Workflows deployment name of the worker |
-| `CAI_URL` / `CAI_API_KEY` | | Only if the CAI runtime does not inject `CDSW_DOMAIN` / `CDSW_APIV2_KEY` |
+| `CAI_API_KEY` | recommended | A CAI user API key (User Settings → API Keys). The setup tries it first; the session-injected key can be rejected by the Knox gateway on some workbenches |
 
 ## 3. Run the setup once
 
