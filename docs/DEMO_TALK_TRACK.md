@@ -15,7 +15,7 @@ How to read this file:
 ## The flow at a glance
 
 ```
- 1 Hook (1 min)               the problem: pay-and-chase loses money
+ 1 Hook (1 min)               DOJ 2026: $6.5B, 455 charged → pay-and-chase loses money
  2 The lakehouse (1.5 min)    10,000 claims → 4 auditable Spark rules → 1,604 cases
  3 One case (1.5 min)         Spark decides, Mistral explains: no black box
  4 Investigator agent (1.5)   Mistral agent queries governed data, read-only
@@ -32,16 +32,66 @@ step, and it runs while you show scenes 6 and 7.
 
 ---
 
+## The industry hook: why this matters now
+
+Use these facts in Scene 1, and again in the wrap-up. Cite the source if asked.
+
+| Fact | Source |
+|---|---|
+| Health care fraud costs **"tens of billions of dollars each year"**. A conservative estimate is **3% of total health care spending**, and some agencies estimate **over $300 billion**. | NHCAA, *The Challenge of Health Care Fraud* |
+| **June 23, 2026 National Health Care Fraud Takedown:** **455 defendants**, including **90 doctors and licensed professionals**, and **over $6.5 billion in alleged false claims**. | U.S. DOJ press release, June 2026 |
+| The schemes named in that takedown: amniotic **wound-care** allografts (one case: over $4 billion billed to Medicare), a **$1.2B telemedicine and DME** scheme, **genetic-testing** schemes, **Medicaid** fraud (295 defendants), opioid diversion, **hospice** fraud, and **unnecessary cardiovascular testing**. | U.S. DOJ press release, June 2026 |
+
+### The four schemes in this demo, and where each shows up
+
+Every scheme in the data maps to a well-known real-world pattern, a rule anyone can explain, and a moment in the
+demo. That makes the story easy to follow: **the headline, the rule, the claim, the agent, the human decision.**
+
+| Real-world scheme | What it looks like in claims | Rule in the gold job | Where to show it |
+|---|---|---|---|
+| **Phantom billing**: services never provided (DOJ: claims for services "never provided") | A claim dated **after the patient's date of death** | `claim_date > date_of_death` | Scene 3: **C05977**, 100 days after death, 2.6× the peer price |
+| **Duplicate billing**: the same service billed twice | Same patient, provider, date, diagnosis, procedure and amount | Every copy after the first | Case queue → filter *Fraud type = Duplicate Claims* |
+| **Upcoding**: billing a more expensive service than delivered | A high-complexity visit for a routine diagnosis (e.g. **99215 for E78.2**, high cholesterol) | dx + procedure pair marked *Upcoding* | Investigator agent: *"compared with their specialty peers"* |
+| **Medically unnecessary services**: the same family as DOJ's "unnecessary cardiovascular testing" and genetic-testing cases | A test that doesn't fit the diagnosis (e.g. **73721 knee MRI for R51 headache**) | dx + procedure pair marked *Unnecessary* | Case queue → *Unnecessary Procedures*; referral memo |
+
+### Why it's seamless in the demo
+
+- **One storyline, no context switching.** The headline schemes are already in the lakehouse as rules. Every screen
+  answers the same question: *"would we have paid this claim?"*
+- **The 200 new claims in the workflow contain the same four schemes.** When you click **▶ Run workflow**, the
+  audience sees live claims flagged by rules they already understand.
+- **Each step is explainable in one sentence:**
+  - Rule: *"after date of death"*.
+  - Evidence: *"2.6× peer price"*.
+  - Agent: *"compared with 20 peers in the same specialty"*.
+  - Human: *"approve the referral"*.
+- **Easy to extend live, if asked.** The DOJ schemes not in the data are each one more Spark rule:
+
+  | Scheme (DOJ 2026) | Rule idea on claims data |
+  |---|---|
+  | Telemedicine + DME | DME claims with no in-person visit in N days; one prescriber across many states |
+  | Genetic testing | Genetic test codes without a matching diagnosis or family history |
+  | Wound care / skin substitutes | Allograft units per patient far above specialty peers |
+  | Hospice | Long hospice stays with live discharge; patients who aren't terminal |
+  | Medicaid fraud | Same rules, on Medicaid claims; billed hours above a 24-hour day |
+
+---
+
 ## Scene 1: the hook (0:00–1:00)
 
 **Screen:** the Console header. Don't click anything yet.
 
 🗣 Say:
-> "Health plans lose billions a year to fraud, waste and abuse, and most of it is caught **after the money has gone
-> out**: pay first, chase later. Recovering that money is slow and expensive.
+> "In June, the Department of Justice charged **455 people**, including **90 doctors**, in **over $6.5 billion** of
+> alleged false health care claims: wound care, telemedicine, genetic testing, unnecessary tests. And that's only
+> what was caught. Industry estimates put fraud at **3% or more of all health spending**.
 >
-> What I'll show you is the opposite: **catch it before payment**. New claims land in the lakehouse, rules flag
-> them, a team of AI agents investigates them, and a human makes the final call, all in about three minutes."
+> Most of it is found **after the money has gone out**: pay first, chase later, and recovery is slow and
+> expensive.
+>
+> What I'll show you is the opposite: **catch it before payment**. Four of the classic schemes, phantom billing,
+> duplicate claims, upcoding and medically unnecessary services, are flagged by rules in the lakehouse. A team of AI
+> agents investigates them, and a human makes the final call, all in about three minutes."
 
 ↪ Bridge: *"Let's start with the data."*
 
@@ -208,7 +258,8 @@ that there's a choice.
 > - a **durable workflow with a human in the loop**,
 > - and every answer **traceable to SQL and evidence**.
 >
-> We moved fraud review **before payment**, without giving up control."
+> We moved fraud review **before payment**, without giving up control. And every new scheme in the next DOJ
+> headline is one more rule in the same pipeline."
 
 Then: *"What would you want to see on your own claims data?"*
 
