@@ -101,7 +101,23 @@ def _call(method, path, **kw):
 
 
 CONNECTOR_TOOL = {"type": "connector", "connector_id": CONNECTOR, "tool_configuration": {"include": READ_ONLY_TOOLS}}
-COMMON = INSTRUCTIONS[INSTRUCTIONS.index("DATA -"):INSTRUCTIONS.index("ANSWER FORMAT")]
+METRICS = """METRICS CONTRACT - every agent uses exactly these definitions (they are how Spark computed the facts):
+- peer_avg_amount = average billed amount of NON-flagged claims with the same procedure_code, all providers
+  (= evidence.peer_avg_amount). SQL: SELECT avg(amount) FROM harmonycatalog.healthcare.gold_fraud_detection
+  WHERE procedure_code = '<code>' AND is_flagged = false
+- amount_vs_peer = claim amount / peer_avg_amount (= evidence.amount_vs_peer).
+- provider flag rate = provider's flagged claims / provider's total claims in gold_fraud_detection
+  (= provider.flag_rate; also evidence.provider_flagged_claims / evidence.provider_total_claims).
+- specialty average flag rate = SIMPLE AVERAGE of the per-provider flag rates of all providers in the specialty,
+  including this provider (= provider.specialty_avg_flag_rate). SQL: SELECT avg(rate) FROM (SELECT provider_id,
+  avg(CASE WHEN is_flagged THEN 1.0 ELSE 0 END) AS rate FROM harmonycatalog.healthcare.gold_fraud_detection
+  WHERE specialty = '<specialty>' GROUP BY provider_id)
+- flagged share = provider.flagged_amount / provider.billed.
+When a number is present in the facts, the facts are the source of truth: quote it, do not recompute it another way.
+Rounding: percentages to 1 decimal place, money to whole dollars; differences within 1 percentage point or 1% are
+not errors.
+"""
+COMMON = INSTRUCTIONS[INSTRUCTIONS.index("DATA -"):INSTRUCTIONS.index("ANSWER FORMAT")] + METRICS
 STYLE = ('Refer to providers and patients by name or id and as "the provider" / "the patient"; never assume gender. '
          "Never invent numbers, claim ids or names.")
 
@@ -131,7 +147,9 @@ TEAM = {
         "description": "Writes the formal Special Investigations Unit referral memo from verified facts.",
         "tools": [], "handoffs": ["compliance"],
         "instructions": "You write Special Investigations Unit (SIU) referral memos for a health plan, using ONLY the "
-                        "facts provided in the conversation (claim, evidence, provider profile, investigation). "
+                        "facts provided in the conversation (claim, evidence, provider profile, investigation). Take "
+                        "every number from the FACTS exactly (rounded per the metrics contract); never take a number from "
+                        "the investigator summary or a reviewer comment unless it matches the facts.\n" + METRICS + 
                         "Memo (markdown, max 300 words): header (claim, provider, patient, service date, billed "
                         "amount), suspected scheme, basis for referral citing the evidence numbers, provider pattern "
                         "versus specialty peers, documents requested, recommended action. When you are given a memo and "
@@ -142,11 +160,19 @@ TEAM = {
         "name": "HC Fraud - Compliance Reviewer",
         "description": "Verifies every number, date and code in a referral memo against the lakehouse before it is sent.",
         "tools": [CONNECTOR_TOOL], "handoffs": [],
-        "instructions": "You are a compliance reviewer. Verify every factual statement in the memo you are given "
-                        "(amounts, dates, codes, counts, rates, names) - against the facts provided AND by querying "
-                        "the lakehouse yourself where possible.\n" + COMMON +
-                        'Respond with JSON only: {"verdict": "PASS" or "ISSUES", "issues": [string], '
-                        '"checked_items": integer, "queries_run": integer}. PASS only if everything is supported.'},
+        "instructions": "You are a compliance reviewer for SIU referral memos. Check every factual statement in the "
+                        "memo (claim id, patient, provider, dates, codes, amounts, counts, rates). The FACTS provided "
+                        "are the source of truth: a statement that matches the facts (within the rounding tolerance) "
+                        "is correct - do NOT recompute it with a different definition. Query the lakehouse only for "
+                        "statements that are not covered by the facts, using the metrics contract definitions.\n" +
+                        COMMON +
+                        "Report only MATERIAL issues: a wrong id, date, code, amount or count; a rate outside the "
+                        "tolerance; a statement not supported by the facts or the data; a conclusion that contradicts "
+                        "the evidence. NOT issues (never report): 19.23% vs 19.2%; 15.03% vs 15%; $1,451 vs $1,451.00; "
+                        "'about 2.4x' vs 2.42; different wording of a correct fact. "
+                        'Respond with JSON only: {"verdict": "PASS" or "ISSUES", "issues": [{"severity": "material" or '
+                        '"minor", "issue": string}], "checked_items": integer, "queries_run": integer}. '
+                        "verdict is ISSUES only if at least one issue is material."},
 }
 TEAM["briefer"] = {
     "name": "HC Fraud - Executive Briefer",

@@ -28,8 +28,12 @@ def run(fn, *a, **kw):
     try:
         return fn(spark(), *a, **kw)
     except Exception as e:  # noqa: BLE001
-        if any(w in str(e).lower() for w in ("session", "unavailable", "closed", "not found", "expired")):
+        # any Spark Connect failure (expired / cancelled session -> UNIMPLEMENTED, UNAVAILABLE, ...): reconnect once;
+        # the bootstrap finds or creates a live session
+        if "sparkconnect" in type(e).__name__.lower() or any(w in str(e).lower() for w in (
+                "session", "unavailable", "unimplemented", "closed", "not found", "expired", "grpc")):
             spark.clear()
+            st.cache_data.clear()
             return fn(spark(), *a, **kw)
         raise
 
@@ -55,7 +59,12 @@ with st.sidebar:
         refresh()
         st.rerun()
 
-k = cached("kpis")
+try:
+    k = cached("kpis")
+except Exception as e:  # noqa: BLE001 - keep the page (and the workflow tab) usable if Spark is unavailable
+    st.error(f"Lakehouse connection problem: {str(e)[:200]}. The Agent workflow tab still works.")
+    k = {x: 0 for x in ("cases", "amount", "avg_amount", "high_risk", "reviewed", "amount_actioned", "confirmed",
+                        "referred", "open", "false_positive")}
 c = st.columns(6)
 c[0].metric("Flagged cases", f"{k['cases']:,}")
 c[1].metric("Flagged amount", f"${k['amount']:,.0f}")

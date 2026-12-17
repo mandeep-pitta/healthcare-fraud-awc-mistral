@@ -107,13 +107,13 @@ def ensure_session(timeout=900):
             cde_api.call("POST", "/sessions", json={
                 "name": name, "type": "spark-connect", "computeId": COMPUTE, "ttl": TTL,
                 "description": "Healthcare fraud: CAI agent / app / LLM job",
-                # LLM calls run as Python UDF tasks: give the session real parallelism (a single 1-core
-                # executor serialises them and blocks interactive queries from the agent / console)
+                # LLM calls run as Python UDF tasks: more than one core, but stay small - on the shared compute a
+                # big session left CDE batch jobs stuck in STARTING (node capacity), so max 2 x 2 cores
                 "spark": {"driverCores": 1, "driverMemory": "2g", "executorCores": 2, "executorMemory": "2g",
                           "numExecutors": 1,
                           "conf": {**CATALOG_CONF, "spark.dynamicAllocation.enabled": "true",
                                    "spark.dynamicAllocation.minExecutors": "1",
-                                   "spark.dynamicAllocation.maxExecutors": "4"}}})
+                                   "spark.dynamicAllocation.maxExecutors": "2"}}})
         elif time.time() - t0 > timeout:
             raise TimeoutError(f"session {SESSION} not RUNNING after {timeout}s (status {live[0]['status']})")
         else:

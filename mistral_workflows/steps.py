@@ -42,19 +42,25 @@ def mistral_chat(system, user, json_mode=False, max_tokens=900):
 
 # --------------------------------------------------------------------------- 1. ingest
 def ingest_new_claims(n):
-    """Run the CDE job hc_fraud_incremental with n new claims; return the first new claim id."""
-    from pyspark.sql import functions as F
+    """Run the CDE job hc_fraud_incremental with n new claims; return the first new claim id.
+
+    Deliberately does NOT open the Spark Connect session: on this shared compute a running session plus the batch
+    job's pods can exceed the available node capacity, leaving the job in STARTING. The 'before' claim count is
+    read from the job's own log line "[incremental] batch ...: silver_claims X -> Y".
+    """
     from hc_fraud_local import cde_api
-    s = spark()
-    before = s.table("healthcare.silver_claims").select(
-        F.max(F.regexp_extract("claim_id", r"(\d+)", 1).cast("int"))).first()[0] or 0
     run_id = cde_api.trigger_run("hc_fraud_incremental", overrides={
         "args": ["--step", "incremental", "--n", str(int(n)), "--corrections", "0"]})
     state = cde_api.wait_run(run_id, timeout=1500, poll=15, log=lambda m: None)
     if state.lower() != "succeeded":
         raise RuntimeError(f"CDE job hc_fraud_incremental run {run_id} ended with {state}")
-    after = s.table("healthcare.silver_claims").count()
-    return {"cde_run_id": run_id, "first_new_claim_id": f"C{before + 1:05d}", "silver_claims": after, "new_claims": int(n)}
+    lines = cde_api.run_log_lines(run_id)
+    m = next((re.search(r"silver_claims (\d+) -> (\d+)", l) for l in lines if "silver_claims" in l and "->" in l), None)
+    if not m:
+        raise RuntimeError("could not read the claim counts from the hc_fraud_incremental log")
+    before, after = int(m.group(1)), int(m.group(2))
+    return {"cde_run_id": run_id, "first_new_claim_id": f"C{before + 1:05d}", "silver_claims": after,
+            "new_claims": after - before}
 
 
 # --------------------------------------------------------------------------- 2. explain
@@ -159,13 +165,20 @@ def draft_referral(claim_id, investigation):
 # --------------------------------------------------------------------------- 6. compliance
 def compliance_check(memo, facts_json):
     import mistral_agent
-    rr = mistral_agent.ask("Review this SIU referral memo before it is sent. Verify it against the facts and the "
-                           f"lakehouse.\n\nFACTS:\n{facts_json}\n\nMEMO:\n{memo}", agent="compliance")
+    rr = mistral_agent.ask("Review this SIU referral memo before it is sent. The FACTS are the source of truth; "
+                           "query the lakehouse only for statements the facts do not cover, and report material "
+                           f"issues only.\n\nFACTS:\n{facts_json}\n\nMEMO:\n{memo}", agent="compliance")
     out, tokens = rr["answer"], rr["usage"].get("total_tokens", 0)
     try:
         r = json.loads(re.search(r"\{.*\}", out, re.S).group(0))
     except Exception:  # noqa: BLE001
         r = {"verdict": "ISSUES", "issues": ["compliance output was not valid JSON"], "checked_items": 0}
+    # only material issues count; minor ones are kept for transparency
+    raw = r.get("issues") or []
+    norm = [i if isinstance(i, dict) else {"severity": "material", "issue": str(i)} for i in raw]
+    r["issues"] = [i["issue"] for i in norm if i.get("severity", "material") == "material"]
+    r["minor_issues"] = [i["issue"] for i in norm if i.get("severity") == "minor"]
+    r["verdict"] = "ISSUES" if r["issues"] else "PASS"
     r["tokens"] = tokens
     r["queries"] = [t["args"].get("sql") for t in rr["trace"] if isinstance(t.get("args"), dict) and t["args"].get("sql")]
     return r

@@ -88,18 +88,34 @@ python cde_jobs/hc_fraud_llm.py --connect cai --mode endpoint --hybrid --model m
 
 ## Status and known issues (as of 2026-12-17)
 
-- **The end-to-end workflow has not completed a full run yet.**
-  - v1: ingest completed in 99 s. The explain step re-analysed hundreds of existing claims, because the provider
-    counts in their evidence changed, and the run was cancelled. Fixed: the workflow now explains only the new batch
-    (`--min-claim-id`).
-  - v2 first run: the ingest step is waiting for CDE capacity. The `hc_fraud_incremental` job sat in `STARTING`
-    for more than 13 minutes on the shared compute.
-- **Tested parts:**
-  - CDE jobs, all checks passing
-  - the hybrid Mistral explanations, 1,604/1,604
-  - each agent individually, including the CLE connector and Mistral function calling
-  - workflow and child registration, and the live `state` query
-- **CDE session names stay reserved after cancel or expiry.** The bootstrap therefore creates
-  `hc-fraud-cai-<timestamp>` sessions and finds them by prefix.
-- **The worker runs on a laptop.** If it stops, runs wait. Studio still shows the workflow.
-- **Every run adds test claims** (`new_claims`). Reset as in step 6.
+**First complete end-to-end run: 2026-12-17 02:36 to 03:00 UTC.** About 6 minutes of machine time plus the
+human approval wait.
+
+| Step | Result |
+|---|---|
+| Ingest (CDE `hc_fraud_incremental`) | 200 new claims, 95 s |
+| Score + explain (new batch only) | 105 s |
+| Triage (Triage Lead) | 53 flagged, $26,343 held back, top 3 providers PR143 / PR049 / PR160, 23 s |
+| 3 parallel child workflows | investigate → draft → compliance ⟲ revise (3 rounds each) |
+| Human approval (Console buttons → signal `review`) | 3 × REFERRED_SIU by the investigator |
+| Record | `fraud_case_reviews` (3 rows, reviewer = the person who clicked) and `fraud_workflow_runs` (3 rows) |
+| Executive brief (Executive Briefer) | generated |
+
+Fixed on the way:
+- **CDE batch jobs stuck in STARTING while a large Spark Connect session ran.** The node capacity of the shared
+  compute ran out. The ingest step no longer opens Spark, and sessions are capped at 2 × 2 cores.
+- **Compliance Reviewer and Writer oscillating** (all three cases ISSUES × 3). They used different definitions for
+  the peer average and the specialty flag rate, and flagged rounding. Fixed with a shared **metrics contract**
+  (`METRICS` in `cai/mistral_agent.py`): the facts are the source of truth, a rounding tolerance with examples, and
+  issues tagged material or minor, where only material ones fail. Re-tested on the same memos: PR049 now PASS,
+  PR160 two real issues only.
+- **Console lost its Spark connection after a session was cancelled** (`UNIMPLEMENTED`), which broke the page and
+  the approval buttons. The Console now reconnects on any Spark Connect error, and the KPI header fails safely.
+- **CDE keeps session names reserved after cancel or expiry.** The bootstrap uses `hc-fraud-cai-<timestamp>`.
+- **v1:** the explain step re-analysed hundreds of old claims. It now handles only the new batch (`--min-claim-id`).
+
+Still to improve:
+- **The executive brief blurs the triage queue with the referrals.** It said "40 HIGH claims → SIU" and listed
+  investigations as pending after they had finished. Give the Briefer separate `queue` and `referrals` fields.
+- **The first full run used the old Reviewer.** The next run will show the metrics contract in action.
+- **The worker runs on a laptop.** Every run adds test claims, so reset as in step 6.
