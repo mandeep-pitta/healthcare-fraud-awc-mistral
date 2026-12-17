@@ -15,7 +15,7 @@ How to read this file:
 ## The flow at a glance
 
 ```
- P Platform + Spark load (+3)  optional: Anywhere Cloud, CSV → Bronze/Silver/Gold on CDE
+ P Platform (+3–4 min)        after the hook: Anywhere Cloud → Maui → Spark load (CSV → Bronze/Silver/Gold)
  1 Hook (1 min)               DOJ 2026: $6.5B, 455 charged → pay-and-chase loses money
  2 The lakehouse (1.5 min)    10,000 claims → 4 auditable Spark rules → 1,604 cases
  3 One case (1.5 min)         Spark decides, Mistral explains: no black box
@@ -76,10 +76,21 @@ demo. That makes the story easy to follow: **the headline, the rule, the claim, 
   | Hospice | Long hospice stays with live discharge; patients who aren't terminal |
   | Medicaid fraud | Same rules, on Medicaid claims; billed hours above a 24-hour day |
 
-## Part 1 (optional, +3 min): the platform and the data load
+## Part 1 (+3–4 min): the platform, told through the use case
 
-Present this block **before** the 15-minute core when the audience doesn't know Cloudera Anywhere Cloud yet. The core
-timings below then start after it: you click **▶ Run workflow** at about minute 7 instead of 4.
+### Recommended order: use case first, then platform, then proof
+
+| Order | Why |
+|---|---|
+| **1. Hook:** Scene 1, the full DOJ / pay-and-chase story (1 min) | Business leaders lean in on *their* problem. If you open with platform features, you lose them before the demo starts. |
+| **2. Platform, framed by the problem:** P1 + P1b (2–2.5 min) | *"To catch fraud before payment, on PHI, you need three things…"* Each platform principle answers a need you have just raised. |
+| **3. Foundation:** P2, the Spark data load (1.5 min) | It shows the platform is real, and bridges into the data the audience will see. |
+| **4. Core:** Scene 2 onwards | Name platform features **when they appear on screen** (see the callouts after P2). |
+
+**When to put the platform first instead:** a Cloudera-led platform briefing, or a technical / IT audience that
+asked for "the platform overview". Then do P1, P1b and P2 first, and open the core with the hook.
+
+**Timing:** with Part 1 you click **▶ Run workflow** at about minute 7 instead of 4.
 
 **Have these tabs ready** (in addition to the core tabs):
 1. CDE → **Resources** → `hc_fraud_pipeline`
@@ -93,6 +104,10 @@ timings below then start after it: you click **▶ Run workflow** at about minut
 ### Scene P1: Cloudera Anywhere Cloud (1.5 min)
 
 **Screen:** the Anywhere Cloud console home, showing the services in the environment.
+
+🗣 Say (bridge from the hook):
+> "To catch fraud **before payment**, on patient data, you need three things: all your data in one place without
+> copying PHI around, analytics and AI that run **where the data is**, and a human who stays in control."
 
 🗣 Say:
 > "Everything you'll see runs on **Cloudera Anywhere Cloud**: Cloudera's **modular hybrid data and AI platform**.
@@ -111,8 +126,34 @@ timings below then start after it: you click **▶ Run workflow** at about minut
 
 👉 Point: the services on screen (Data Engineering, Lakehouse Engine, Cloudera AI, Mistral AI, Data Visualization).
 
-> **Optional line:** *"Cloudera's own multi-agent interface, Maui, follows the same principle you'll see in our
-> workflow: nothing changes until a person approves it."*
+↪ Bridge: *"And you don't operate all this by hand."*
+
+### Scene P1b: Cloudera Maui, agents that run the platform (1 min)
+
+**Screen:** Cloudera Maui in the Anywhere Cloud console (if it's enabled in your environment).
+
+🗣 Say:
+> "This is **Cloudera Maui**, the platform's **multi-agent interface**. You ask in plain language, and specialized
+> agents do the work across Cloudera and partner services: setting up services, provisioning, operations. It even
+> works on air-gapped networks.
+>
+> Two things matter for a regulated business:
+> - **Agents that follow your rules:** Maui runs on the Unified Data Fabric, so every agent **only sees what you're
+>   allowed to see**, and new services inherit your security policies automatically.
+> - **Nothing changes until you approve it.**
+>
+> Keep that last sentence in mind. You'll see the same principle in our fraud workflow: the agents do the work,
+> and a person approves."
+
+▶ Do (optional, only if you've rehearsed it): ask Maui a short, read-only question about the environment, for
+example the services or the data engineering jobs that are running. **Try your prompt in rehearsal first, and use
+only one you've seen work.** Don't ask Maui to change anything live.
+
+> **The framing to land:** *two layers of agents, one principle.* **Maui runs the platform; the Mistral agents work
+> the fraud case.** Both act only within your rules, and both wait for human approval.
+
+> If Maui isn't enabled in your environment, say the two bullets over the console home screen and skip the live
+> part.
 
 ↪ Bridge: *"Let's see how the claims got into the lakehouse."*
 
@@ -153,10 +194,19 @@ timings below then start after it: you click **▶ Run workflow** at about minut
 > dashboard, our analysts and our AI agents all work from."
 
 ↪ Bridge into the core: *"So that's the foundation. Now let's look at it the way an investigator would."* Then go
-to Scene 1, starting at the second paragraph ("Most of it is found after the money has gone out…"). You've already
-told the hook.
+to **Scene 2** (you've already told the hook in Scene 1).
 
-> **Order with Part 1:** hook (Scene 1, first paragraph only), then P1, then P2, then Scene 2 onwards.
+### Platform callouts inside the demo: name the feature when it appears
+
+| On screen | Say, in one line | Platform feature |
+|---|---|---|
+| Scene 2: the KPIs | *"Computed by Spark on CDE, straight from Iceberg."* | Data Engineering + open Iceberg |
+| Scene 3: the claim detail | *"The explanation was written by Mistral, running as a service on the platform."* | Mistral AI on Anywhere Cloud |
+| Scene 4: the agent's SQL | *"It reads the same tables in place through the Lakehouse Engine. Zero-copy, read-only."* | Lakehouse Engine (Iceberg + Trino) |
+| Scene 5: Run workflow | *"Its worker runs in Cloudera AI, next to the data."* | Cloudera AI |
+| Scene 6: Ask the data | *"Text-to-SQL on our own model endpoint in Cloudera AI."* | Cloudera AI Inference |
+| Scene 8: Approve | *"Same principle as Maui: nothing changes until a person approves it."* | Maui's approval principle |
+| Scene 9: KPIs move | *"Written back to Iceberg: versioned, auditable, and visible to every engine at once."* | Iceberg v3 + audit lineage |
 
 ---
 
@@ -361,6 +411,7 @@ Then: *"What would you want to see on your own claims data?"*
 | *What if a step fails mid-run?* | Mistral Workflows is durable: steps retry, and every step and input is recorded in Studio. |
 | *Is it real-time?* | This demo runs on demand. The same jobs can run on a schedule, or on arrival, via CDE and Airflow. |
 | *Can we add our own rules?* | Yes. A rule is a Spark expression in the gold job. Add it, re-run, and the agents use it automatically. |
+| *What's the difference between Maui and the Mistral agents?* | Maui is Cloudera's multi-agent interface for running the platform: setup, provisioning, operations. The Mistral agents here do the business work on the fraud cases. Both act within your access rules and wait for approval. |
 | *Where can Anywhere Cloud run?* | Public cloud, sovereign cloud, your own data center or air-gapped, and workloads can move between them. |
 | *Do the AI models see our PHI outside our environment?* | Mistral AI runs as a service on the platform, in your environment. The agents query the governed Iceberg tables in place, read-only. |
 | *Why Spark and not just SQL for the load?* | The same job handles files, cleansing, rules, MERGE of new claims and Python UDFs, at any volume. And every job checks its own output. |

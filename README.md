@@ -42,6 +42,7 @@ flowchart LR
     CAI["🧠 Cloudera AI job<br/>Mistral Workflows worker"]
     INF["🔤 Cloudera AI Inference<br/>SQLCoder text-to-SQL"]
     CDV["📊 CDV dashboard"]
+    MAUI["🧭 Cloudera Maui<br/>multi-agent interface<br/>runs the platform"]
   end
 
   subgraph MIS["Mistral AI platform"]
@@ -65,6 +66,7 @@ flowchart LR
   CAI -- "asks" --> AG
   AG --> CON
   CON -- "Trino" --> LH
+  MAUI -. "set up · operate<br/>(with approval)" .-> CDE
 
   classDef neutral fill:#F8FAFC,stroke:#94A3B8,stroke-width:1px,color:#1E293B
   classDef bronze fill:#F1DCC7,stroke:#A86B3C,stroke-width:1.5px,color:#4A2C14
@@ -79,7 +81,7 @@ flowchart LR
   class SI silver
   class GO gold
   class AI ai
-  class CDE,CAI,INF cloudera
+  class CDE,CAI,INF,MAUI cloudera
   class WF,AG,CON mistral
   class U human
   style AWC fill:#FFFFFF,stroke:#CBD5E1,stroke-width:1px,color:#334155
