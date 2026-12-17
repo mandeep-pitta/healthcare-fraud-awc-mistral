@@ -7,11 +7,115 @@ A self-contained, end-to-end demo with these layers:
    case.
 3. **Cloudera AI (CAI):** a CAI job runs the LLM step; text-to-SQL uses SQLCoder on CAI Inference; a notebook for
    analysts.
-4. **Mistral Studio:** five specialised agents work on the lakehouse through the **CLE MCP connector**, and
+4. **Mistral Studio:** six specialised agents work on the lakehouse through the **CLE MCP connector**, and
    **Mistral Workflows** orchestrate them: parallel investigations, a self-correcting review loop and a human
    approval gate.
 5. **Fraud Case Console** (Streamlit): KPIs, case queue, decisions, agent chat and the live workflow view.
 6. **Airflow** DAGs and **Trino / CDV** dashboards.
+
+## The demo at a glance
+
+**Demo docs:**
+- [Demo day checklist](docs/DEMO_DAY_CHECKLIST.md): start-up, fixes and shutdown.
+- [Talk track](docs/DEMO_TALK_TRACK.md): what to click and what to say.
+- [Reset and run](docs/RESET_AND_RUN.md): rebuild the data step by step.
+
+### 1. The platform: who does what
+
+```mermaid
+flowchart LR
+  CSV["📄 Synthetic data<br/>10,000 claims · 2,000 patients · 200 providers"]
+  U(["👤 SIU investigator"])
+
+  subgraph AWC["Cloudera Anywhere Cloud"]
+    direction TB
+    CDE["⚙️ Cloudera Data Engineering<br/>Spark 4.1 jobs<br/>load → silver → gold rules → evidence"]
+    LH[("🧊 Iceberg lakehouse<br/>schema healthcare")]
+    CAI["🧠 Cloudera AI job<br/>Mistral Workflows worker"]
+    INF["🔤 Cloudera AI Inference<br/>SQLCoder text-to-SQL"]
+    CDV["📊 CDV dashboard"]
+  end
+
+  subgraph MIS["Mistral AI platform"]
+    direction TB
+    WF["🔁 Mistral Workflows<br/>prepayment investigation"]
+    AG["🤖 6 Studio agents<br/>Mistral Medium 3.5"]
+    CON["🔌 CLE MCP connector<br/>read-only SQL"]
+  end
+
+  UI["🖥️ Fraud Case Console<br/>Streamlit"]
+
+  CSV --> CDE --> LH
+  LH --> CDV
+  U --> UI
+  UI -- "KPIs · cases · decisions" --> LH
+  UI -- "Ask the data" --> INF
+  UI -- "start · watch · approve" --> WF
+  WF -- "runs each step on" --> CAI
+  CAI -- "Spark Connect" --> LH
+  CAI -- "asks" --> AG
+  AG --> CON
+  CON -- "Trino" --> LH
+```
+
+### 2. What happens when you click ▶ Run workflow
+
+```mermaid
+flowchart TB
+  A(["▶ Run workflow<br/>200 new claims · 3 providers"])
+  B["1 · Ingest<br/>Spark MERGE into silver, re-run the 4 fraud rules"]
+  C["2 · Score + explain<br/>Spark sets the risk score · Mistral writes the explanation"]
+  D["3 · Triage<br/>🤖 Triage Lead builds the pre-payment queue"]
+
+  subgraph CASES["4 · One provider case per provider, 3 in parallel (child workflows)"]
+    direction LR
+    INV["🤖 Provider Investigator<br/>compare with specialty peers"]
+    DR["🤖 SIU Referral Writer<br/>draft the memo"]
+    CR{"🤖 Compliance Reviewer<br/>facts check"}
+    RV["🤖 Writer revises"]
+    INV --> DR --> CR
+    CR -- "material issue<br/>(up to 2 rounds)" --> RV --> CR
+  end
+
+  H{{"5 · ⏸ Human decision in the Console<br/>✅ Approve · 📄 Request info · ❌ Reject"}}
+  R[("6 · Record<br/>fraud_case_reviews · fraud_workflow_runs")]
+  BR["7 · 📈 Executive brief<br/>🤖 Executive Briefer: payment holds vs SIU referrals"]
+
+  A --> B --> C --> D --> CASES
+  CASES -- "compliance PASS" --> H
+  H --> R --> BR
+  H -. "no decision in 30 min → NEEDS_INFO" .-> R
+```
+
+About 3 minutes of machine time, plus the human decision. The agents only read; the only write is the human
+decision.
+
+### 3. The 15-minute demo flow
+
+```mermaid
+flowchart LR
+  subgraph S1["Before the workflow · 0–4 min"]
+    direction TB
+    a1["0:00 Hook + KPIs<br/>1,604 cases · $2.34M"] --> a2["1:00 Case queue<br/>→ claim C05977"]
+    a2 --> a3["1:30 Claim detail<br/>Spark decides, Mistral explains"]
+    a3 --> a4["2:30 Investigator agent<br/>SQL via the CLE connector"]
+  end
+  subgraph S2["While it runs · 4–9 min"]
+    direction TB
+    b1["4:00 ▶ Run workflow"] --> b2["4:30 Studio:<br/>execution + child runs"]
+    b2 --> b3["5:00 Ask the data<br/>text-to-SQL"]
+    b3 --> b4["6:30 Agent team<br/>3 cases · compliance PASS"]
+  end
+  subgraph S3["Close the loop · 9–14 min"]
+    direction TB
+    c1["9:00 ✅ Approve each case"] --> c2["9:30 Executive brief"]
+    c2 --> c3["12:00 🔄 KPIs moved<br/>Review log = audit trail"]
+    c3 --> c4["14:00 Wrap-up"]
+  end
+  S1 --> S2 --> S3
+```
+
+### The pipeline underneath
 
 ```
 data/*.csv ─► hc_fraud_load ─► hc_fraud_silver ─► hc_fraud_gold ─► hc_fraud_explain ─► hc_fraud_llm
@@ -167,8 +271,3 @@ or `RULE+LABEL`.
 | `No plan for TableReference` on MERGE | A Spark 4.1 bug; the jobs already stage MERGE sources into `stg_*` tables |
 | Python UDF output is generic | Fraud labels must be the plural names; silver normalises them |
 | CDV shows no `amount` measure | Use `gold_fraud_cases`, where `amount` is a double |
-
-
-**Reset to a full working demo, step by step:** [docs/RESET_AND_RUN.md](docs/RESET_AND_RUN.md)
-**Demo day checklist (start-up, script, shutdown):** [docs/DEMO_DAY_CHECKLIST.md](docs/DEMO_DAY_CHECKLIST.md)
-**Talk track (what to click and what to say, scene by scene):** [docs/DEMO_TALK_TRACK.md](docs/DEMO_TALK_TRACK.md)
