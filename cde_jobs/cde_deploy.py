@@ -17,8 +17,9 @@ sys.path.insert(0, os.path.join(REPO, "dags"))
 from hc_fraud_local import cde_api  # noqa: E402
 
 RESOURCE = "hc_fraud_pipeline"
-COMPUTE = "goes02-cde-cde-compute"
-CONF = {"spark.sql.catalog.harmony_catalog.warehouse": "harmonycatalog"}
+COMPUTE = os.environ.get("HC_CDE_COMPUTE", "goes02-cde-cde-compute")
+CONF = {f"spark.sql.catalog.{os.environ.get('HC_SPARK_CATALOG', 'harmony_catalog')}.warehouse":
+        os.environ.get("HC_CATALOG_WAREHOUSE", "harmonycatalog")}
 FILES = {  # resource path -> repo path
     "hc_fraud_pipeline.py": "cde_jobs/hc_fraud_pipeline.py",
     "hc_fraud_llm.py": "cde_jobs/hc_fraud_llm.py",

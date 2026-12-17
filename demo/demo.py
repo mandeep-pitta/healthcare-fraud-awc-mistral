@@ -20,9 +20,10 @@ sys.path[:0] = [REPO, os.path.join(REPO, "cai"), os.path.join(REPO, "dags"), os.
 PY = sys.executable
 LOGS = os.path.join(os.path.expanduser("~"), ".hc_fraud_demo")
 CONSOLE_PORT = int(os.environ.get("HC_CONSOLE_PORT", "8501"))
-SQL_ENV = {"SQL_LLM_URL": "https://goes02-inference-caii.goes02-inference.demos.cloudera-labs.com/namespaces/"
-                          "c00k-goes02-infer-859422-serving-default/endpoints/llama-3-sqlcoder-8b/openai/v1",
-           "SQL_LLM_MODEL": "defog/llama-3-sqlcoder-8b"}
+SQL_ENV = {"SQL_LLM_URL": os.environ.get("SQL_LLM_URL", "https://goes02-inference-caii.goes02-inference.demos."
+                          "cloudera-labs.com/namespaces/c00k-goes02-infer-859422-serving-default/endpoints/"
+                          "llama-3-sqlcoder-8b/openai/v1"),
+           "SQL_LLM_MODEL": os.environ.get("SQL_LLM_MODEL", "defog/llama-3-sqlcoder-8b")}
 BASELINE = {"silver_claims": 10000, "cases": 1604}
 
 ok_all = True

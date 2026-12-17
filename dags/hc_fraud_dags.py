@@ -10,6 +10,7 @@ Runs in two places with no code change:
   * Any other Airflow 3 (e.g. on a laptop): falls back to hc_fraud_local.LocalCdeTriggerRunOperator, which calls the
     CDE jobs API with ~/.cde/config.yaml + ~/.cde/credentials (or CDE_* environment variables).
 """
+import os
 from datetime import datetime, timedelta
 
 from airflow.sdk import DAG
@@ -20,7 +21,7 @@ except ImportError:  # not running inside Cloudera Workflow Orchestrator
     from hc_fraud_local.operator import LocalCdeTriggerRunOperator as CdeTriggerRunOperator
 
 CDE_CONN = "awc_cde_default"
-COMPUTE = "goes02-cde-cde-compute"
+COMPUTE = os.environ.get("HC_CDE_COMPUTE", "goes02-cde-cde-compute")
 
 default_args = {"owner": "mpitta", "retries": 1, "retry_delay": timedelta(minutes=2)}
 

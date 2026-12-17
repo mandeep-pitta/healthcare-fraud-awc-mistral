@@ -38,6 +38,11 @@ data/*.csv ─► hc_fraud_load ─► hc_fraud_silver ─► hc_fraud_gold ─�
 | `demo/demo.py` + `docs/DEMO_RUNBOOK.md` | **Demo control** (`preflight` / `reset` / `up` / `down` / `rehearse`) and the 15-minute runbook with fallbacks |
 | `docs/MISTRAL_WORKFLOWS.md` | **Studio agents + workflows: setup, run, human approval, reset, status** |
 
+## Fastest path: a CAI project from this repo
+
+Fork → CAI **New Project → Git** (Python 3.14) → set 5 environment variables → in a session run
+`python cai/setup_project.py`. See **[docs/CAI_FORK_SETUP.md](docs/CAI_FORK_SETUP.md)**.
+
 ## Setup from scratch (in order)
 
 | # | Step | Command / where | Details |

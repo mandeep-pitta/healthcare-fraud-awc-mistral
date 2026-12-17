@@ -28,7 +28,8 @@ SESSION = os.environ.get("HC_SPARK_SESSION", "hc-fraud-cai")
 COMPUTE = os.environ.get("HC_CDE_COMPUTE", "goes02-cde-cde-compute")
 TTL = os.environ.get("HC_SESSION_TTL", "4h0m0s")
 VENDOR = os.environ.get("HC_VENDOR_DIR") or os.path.join(ROOT, "vendor")
-CATALOG_CONF = {"spark.sql.catalog.harmony_catalog.warehouse": "harmonycatalog"}
+CATALOG_CONF = {f"spark.sql.catalog.{os.environ.get('HC_SPARK_CATALOG', 'harmony_catalog')}.warehouse":
+                os.environ.get("HC_CATALOG_WAREHOUSE", "harmonycatalog")}
 # CAI job pods may not be able to write to the project folder or $HOME: keep everything we create under /tmp
 SCRATCH = os.environ.get("HC_SCRATCH", os.path.join(tempfile.gettempdir(), "hc_fraud"))
 PYLIB = os.path.join(SCRATCH, "pylib")
