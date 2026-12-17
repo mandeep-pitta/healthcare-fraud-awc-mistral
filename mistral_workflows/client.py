@@ -14,7 +14,8 @@ if os.path.join(REPO, "cai") not in sys.path:
 import mistral_agent  # noqa: E402
 
 WORKFLOW = "hc-fraud-prepayment-investigation"
-DEPLOYMENT = os.environ.get("HC_WF_DEPLOYMENT", "hc-fraud-mpitta")
+# default: the worker hosted as a Cloudera AI job (cai/jobs/run_worker.py); "hc-fraud-mpitta" = laptop worker
+DEPLOYMENT = os.environ.get("HC_WF_DEPLOYMENT", "hc-fraud-cai")
 STEPS = [  # parent activities in order (child workflows are shown from the live `state` query)
     ("ingest_new_claims", "Ingest new claims", "CDE job hc_fraud_incremental (Spark rules)"),
     ("explain_new_claims", "Score + explain", "Spark risk score · Mistral explanation"),
@@ -102,3 +103,9 @@ def send_review(execution_id, claim_id, decision, note="", reviewer="investigato
     """Human-in-the-loop: deliver an SIU decision for one case to the waiting workflow (signal `review`)."""
     _client().workflows.executions.signal_workflow_execution(execution_id=execution_id, name="review", input={
         "claim_id": claim_id, "decision": decision, "note": note, "reviewer": reviewer})
+
+
+def worker_status(deployment=None):
+    """Active worker count of the deployment as seen by the Mistral platform."""
+    r = requests.get(f"{mistral_agent.API}/v1/workflows/deployments/{deployment or DEPLOYMENT}", headers=_h(), timeout=30)
+    return r.json() if r.ok else {"active_worker_count": 0, "error": r.status_code}

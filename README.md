@@ -35,6 +35,7 @@ data/*.csv ─► hc_fraud_load ─► hc_fraud_silver ─► hc_fraud_gold ─�
 | `cai/` | Cloudera AI layer: LLM analysis job, agents, text-to-SQL, Streamlit Fraud Case Console (see [cai/README.md](cai/README.md)) |
 | `cai/mistral_agent.py` | Deploys the five Mistral Studio agents (CLE connector, handoffs); `ask()` for conversations |
 | `mistral_workflows/` | Mistral Workflows: `hc-fraud-prepayment-investigation` + child `hc-fraud-provider-case`, worker, client (see [docs/MISTRAL_WORKFLOWS.md](docs/MISTRAL_WORKFLOWS.md)) |
+| `demo/demo.py` + `docs/DEMO_RUNBOOK.md` | **Demo control** (`preflight` / `reset` / `up` / `down` / `rehearse`) and the 15-minute runbook with fallbacks |
 | `docs/MISTRAL_WORKFLOWS.md` | **Studio agents + workflows: setup, run, human approval, reset, status** |
 
 ## Setup from scratch (in order)
@@ -47,9 +48,9 @@ data/*.csv ─► hc_fraud_load ─► hc_fraud_silver ─► hc_fraud_gold ─�
 | 4 | Mistral explanations | `python cde_jobs/hc_fraud_llm.py --connect cai --mode endpoint --hybrid ...` or `python cai/deploy_cai.py run-job` | section 3, [docs/MISTRAL_DEMO.md](docs/MISTRAL_DEMO.md) |
 | 5 | CAI project (optional) | `python cai/deploy_cai.py deploy` | [cai/README.md](cai/README.md) |
 | 6 | Mistral Studio agents | `python cai/mistral_agent.py deploy` | [docs/MISTRAL_WORKFLOWS.md](docs/MISTRAL_WORKFLOWS.md) |
-| 7 | Workflow worker | `caffeinate -i python mistral_workflows/run.py worker` | keep it running |
+| 7 | Workflow worker (Cloudera AI job) | `python cai/deploy_cai.py start-worker` | runs 12 h; laptop alternative `HC_LOCAL_WORKER=1 python demo/demo.py up` |
 | 8 | Console | `streamlit run cai/app/app.py` → http://localhost:8501 | section 3 |
-| 9 | Demo | follow [docs/MISTRAL_DEMO.md](docs/MISTRAL_DEMO.md); reset with `hc_fraud_full` afterwards | |
+| 9 | Demo | `python demo/demo.py preflight` → 🟢 GO, then follow [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md) | `demo.py reset` afterwards |
 
 Never commit credential files. The code reads them from `~/` or from environment variables only.
 

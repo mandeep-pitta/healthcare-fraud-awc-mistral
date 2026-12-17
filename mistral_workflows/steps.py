@@ -19,8 +19,21 @@ for p in ("cai", "dags", "cde_jobs"):
 _spark = None
 
 
+def _subenv(**extra):
+    """Environment for helper subprocesses: include packages installed into the bootstrap scratch dir (CAI jobs)."""
+    import bootstrap
+    pp = os.pathsep.join(p for p in (bootstrap.PYLIB, os.environ.get("PYTHONPATH", "")) if p)
+    return {**os.environ, "PYTHONPATH": pp, **extra}
+
+
 def spark():
+    """Shared Spark Connect session; reconnects if the session was cancelled or expired (e.g. by demo reset)."""
     global _spark
+    if _spark is not None:
+        try:
+            _spark.sql("SELECT 1").collect()
+        except Exception:  # noqa: BLE001 - UNIMPLEMENTED / UNAVAILABLE after the CDE session ended
+            _spark = None
     if _spark is None:
         import bootstrap
         _spark = bootstrap.get_spark()
@@ -42,25 +55,22 @@ def mistral_chat(system, user, json_mode=False, max_tokens=900):
 
 # --------------------------------------------------------------------------- 1. ingest
 def ingest_new_claims(n):
-    """Run the CDE job hc_fraud_incremental with n new claims; return the first new claim id.
+    """Load n new claims: hc_fraud_pipeline --step incremental over the shared CDE Spark Connect session.
 
-    Deliberately does NOT open the Spark Connect session: on this shared compute a running session plus the batch
-    job's pods can exceed the available node capacity, leaving the job in STARTING. The 'before' claim count is
-    read from the job's own log line "[incremental] batch ...: silver_claims X -> Y".
+    Runs on the same session as the rest of the workflow instead of a separate CDE batch job: on this shared compute
+    a live session and a batch job's pods compete for node capacity and the batch job can sit in STARTING
+    indefinitely (verified: cancelling the session unblocked the job within 45 s).
     """
-    from hc_fraud_local import cde_api
-    run_id = cde_api.trigger_run("hc_fraud_incremental", overrides={
-        "args": ["--step", "incremental", "--n", str(int(n)), "--corrections", "0"]})
-    state = cde_api.wait_run(run_id, timeout=1500, poll=15, log=lambda m: None)
-    if state.lower() != "succeeded":
-        raise RuntimeError(f"CDE job hc_fraud_incremental run {run_id} ended with {state}")
-    lines = cde_api.run_log_lines(run_id)
-    m = next((re.search(r"silver_claims (\d+) -> (\d+)", l) for l in lines if "silver_claims" in l and "->" in l), None)
-    if not m:
-        raise RuntimeError("could not read the claim counts from the hc_fraud_incremental log")
+    cmd = [sys.executable, os.path.join(REPO, "cde_jobs", "hc_fraud_pipeline.py"), "--connect", "cai",
+           "--step", "incremental", "--n", str(int(n)), "--corrections", "0"]
+    out = subprocess.run(cmd, capture_output=True, text=True, timeout=1800, env=_subenv())
+    log = out.stdout + out.stderr
+    m = re.search(r"silver_claims (\d+) -> (\d+)", log)
+    if out.returncode != 0 or not m:
+        raise RuntimeError("incremental load failed: " + log[-800:])
     before, after = int(m.group(1)), int(m.group(2))
-    return {"cde_run_id": run_id, "first_new_claim_id": f"C{before + 1:05d}", "silver_claims": after,
-            "new_claims": after - before}
+    return {"engine": "CDE Spark Connect session", "first_new_claim_id": f"C{before + 1:05d}",
+            "silver_claims": after, "new_claims": after - before}
 
 
 # --------------------------------------------------------------------------- 2. explain
@@ -76,7 +86,7 @@ def explain_new_claims(first_new_claim_id):
            os.path.expanduser(os.environ.get("MISTRAL_API_KEY_FILE", "~/.mistral/api_key")),
            "--min-claim-id", first_new_claim_id]
     # in the managed container there is no key file: the job reads LLM_API_KEY from the environment instead
-    env = {**os.environ, "LLM_API_KEY": mistral_agent._key()}
+    env = _subenv(LLM_API_KEY=mistral_agent._key())
     out = subprocess.run(cmd, capture_output=True, text=True, timeout=3000, env=env)
     log = out.stdout + out.stderr
     m = re.search(r"to process=(\d+)", log)

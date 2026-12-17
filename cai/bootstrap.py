@@ -58,7 +58,8 @@ def install_clients(extra=()):
     log(f"installing {[os.path.basename(p) for p in pkgs]} into {PYLIB}")
     os.makedirs(PYLIB, exist_ok=True)
     subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check",
-                           "--no-warn-script-location", "--target", PYLIB, *pkgs])
+                           "--no-warn-script-location", "--target", PYLIB, *pkgs],
+                          env={**os.environ, "PIP_USER": "0"})   # some CAI runtimes set pip user=true globally
     if PYLIB not in sys.path:
         sys.path.insert(0, PYLIB)
     importlib.invalidate_caches()

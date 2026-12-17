@@ -21,6 +21,7 @@ import csv
 import datetime as dt
 import os
 import random
+import sys
 import time
 
 from pyspark.sql import SparkSession, Window as W, functions as F, types as T
@@ -50,7 +51,11 @@ BASELINE = {"silver_patients": 2000, "silver_providers": 200, "silver_claims": 1
 
 # --------------------------------------------------------------------------- helpers
 def get_spark(connect_session=None):
-    if connect_session:
+    if connect_session == "cai":          # reuse the shared hc-fraud-cai Spark Connect session (CAI bootstrap)
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "cai"))
+        import bootstrap
+        spark = bootstrap.get_spark()
+    elif connect_session:
         from cde import CDESparkConnectSession
         spark = CDESparkConnectSession.builder.sessionName(connect_session).get()
     else:

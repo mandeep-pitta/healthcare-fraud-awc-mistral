@@ -53,11 +53,26 @@ pip install "mistralai-workflows==4.2.1" streamlit requests  # official Mistral 
 python cai/mistral_agent.py deploy
 ```
 
-### 4. Run the worker (keep it running; it executes the activities)
+### 4. Run the worker (it executes the activities)
 
+**Hosted in Cloudera AI (recommended; nothing runs on the laptop):**
 ```bash
-caffeinate -i python mistral_workflows/run.py worker     # macOS: keep the laptop awake
+python cai/deploy_cai.py deploy         # uploads code; project env holds the CDE + Mistral keys
+python cai/deploy_cai.py start-worker   # CAI job hc-fraud-workflow-worker, deployment hc-fraud-cai, 12 h per run
+python cai/deploy_cai.py worker-log     # its log (shipped to the CDE resource every minute)
+python cai/deploy_cai.py stop-worker    # stop it (e.g. before redeploying code)
 ```
+CAI-specific handling in `cai/jobs/run_worker.py`:
+- `PIP_USER=0`, because the runtime forces `--user`
+- the scratch dir is added to `sys.path` and `PYTHONPATH`
+- the worker runs in its own process, because the job kernel already has an asyncio loop
+
+**On a laptop (development):** `HC_LOCAL_WORKER=1 python demo/demo.py up`, or
+`python mistral_workflows/run.py worker` with `HC_WF_DEPLOYMENT=hc-fraud-mpitta`.
+
+**Mistral managed deployment:** `deploy/Dockerfile.worker` is ready (the platform injects `SERVER_URL`,
+`DEPLOYMENT_NAME` and a service-account token). It needs Studio workspace secrets for the CDE and Mistral keys, which
+the current plan does not allow.
 
 The worker pins `SERVER_URL` to the goes02 platform. The SDK default is the public `https://api.mistral.ai`.
 Deployment name: `hc-fraud-mpitta` (`HC_WF_DEPLOYMENT`).
@@ -87,6 +102,12 @@ python cde_jobs/hc_fraud_llm.py --connect cai --mode endpoint --hybrid --model m
 ```
 
 ## Status and known issues (as of 2026-12-17)
+
+**Latest: full rehearsal on the CAI-hosted worker, about 04:20 UTC.** 149 s end to end: ingest 32 s, explain 49 s,
+triage 17 s, 3 parallel cases 32 s. All three cases passed compliance in the first round, and the brief separates
+payment holds from SIU referrals. Ingest now runs over the shared Spark Connect session (no competing CDE batch job),
+and the worker reconnects automatically if its session was cancelled.
+
 
 **First complete end-to-end run: 2026-12-17 02:36 to 03:00 UTC.** About 6 minutes of machine time plus the
 human approval wait.

@@ -7,6 +7,7 @@ RUN pip install --no-cache-dir "mistralai-workflows==4.2.1" requests "pandas>=2.
       grpcio grpcio-status "protobuf<8" googleapis-common-protos zstandard pyjwt vyper-config pyyaml setuptools
 COPY cai/ cai/
 COPY cde_jobs/hc_fraud_llm.py cde_jobs/hc_fraud_llm.py
+COPY cde_jobs/hc_fraud_pipeline.py cde_jobs/hc_fraud_pipeline.py
 COPY dags/hc_fraud_local/ dags/hc_fraud_local/
 COPY mistral_workflows/ mistral_workflows/
 # Non-secret endpoints. Secrets are bound by the deployment as env vars:

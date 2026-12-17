@@ -99,7 +99,11 @@ def preflight():
         check("Lakehouse via Spark Connect", False, str(e)[:160])
 
     print("\nLOCAL")
-    check("Workflow worker running", bool(procs("mistral_workflows/run.py worker")), "python demo/demo.py up")
+    from mistral_workflows import client as wfc
+    ws = wfc.worker_status()
+    check(f"Workflow worker on deployment {wfc.DEPLOYMENT}", (ws.get("active_worker_count") or 0) > 0,
+          f"{ws.get('active_worker_count', 0)} active" + ("" if wfc.DEPLOYMENT != "hc-fraud-cai" else
+          " (CAI job hc-fraud-workflow-worker; start: python cai/deploy_cai.py start-worker)"))
     try:
         code = urllib.request.urlopen(f"http://127.0.0.1:{CONSOLE_PORT}/", timeout=10).status
         check(f"Console http://127.0.0.1:{CONSOLE_PORT}", code == 200)
@@ -112,6 +116,11 @@ def preflight():
 # --------------------------------------------------------------------------- reset
 def reset():
     t0 = time.time()
+    from hc_fraud_local import cde_api
+    for sess in cde_api.call("GET", "/sessions", params={"limit": 100})["sessions"]:
+        if sess["name"].startswith("hc-fraud-cai") and sess["status"] in ("RUNNING", "STARTING"):
+            cde_api.call("POST", f"/sessions/{sess['id']}/cancel", ok=(200, 202, 204))
+            print(f"[reset] cancelled Spark session {sess['name']} (a live session blocks CDE batch jobs)")
     print("[reset] 1/3 CDE hc_fraud_full (silver + gold back to the 10k baseline)")
     if subprocess.run([PY, os.path.join(REPO, "cde_jobs", "cde_deploy.py"), "run", "hc_fraud_full"]).returncode:
         sys.exit("[reset] hc_fraud_full failed")
@@ -136,7 +145,10 @@ def reset():
 def up():
     os.makedirs(LOGS, exist_ok=True)
     env = {**os.environ, **SQL_ENV, "PYTHONUNBUFFERED": "1"}
-    if not procs("mistral_workflows/run.py worker"):
+    if os.environ.get("HC_LOCAL_WORKER") != "1":
+        print("[up] workflow worker: hosted in Cloudera AI (job hc-fraud-workflow-worker); set HC_LOCAL_WORKER=1 "
+              "to run one on this machine instead")
+    elif not procs("mistral_workflows/run.py worker"):
         subprocess.Popen(["caffeinate", "-i", PY, os.path.join(REPO, "mistral_workflows", "run.py"), "worker"],
                          stdout=open(os.path.join(LOGS, "worker.log"), "w"), stderr=subprocess.STDOUT, env=env,
                          cwd=REPO, start_new_session=True)

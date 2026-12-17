@@ -4,6 +4,9 @@
   python cai/deploy_cai.py deploy        # upload code + client tarballs, set project env, create/update job + app
   python cai/deploy_cai.py run-job [--full-refresh]   # run the LLM analysis job and wait
   python cai/deploy_cai.py run-ask ["question" ...]   # run the text-to-SQL job (default question set)
+  python cai/deploy_cai.py start-worker  # start the long-running Mistral Workflows worker job (12 h)
+  python cai/deploy_cai.py stop-worker   # stop the worker job (restart with start-worker after a deploy)
+  python cai/deploy_cai.py worker-log    # latest worker log (shipped to the CDE resource every minute)
   python cai/deploy_cai.py app-status    # print the Fraud Case Console URL and status
 
 Settings (env vars override defaults):
@@ -35,7 +38,10 @@ JOB = {"name": "hc-fraud-llm-analysis", "script": "cai/jobs/run_llm_analysis.py"
        "cpu": 1, "memory": 2, "timeout": 1800}
 ASK_JOB = {"name": "hc-fraud-ask-data", "script": "cai/jobs/run_ask_data.py", "arguments": "",
            "cpu": 1, "memory": 2, "timeout": 1800}
-JOBS = [JOB, ASK_JOB]
+WORKER_JOB = {"name": "hc-fraud-workflow-worker", "script": "cai/jobs/run_worker.py", "arguments": "",
+              "cpu": 2, "memory": 6, "timeout": 43200, "kill_on_timeout": True,
+              "environment": {"HC_WF_DEPLOYMENT": "hc-fraud-cai"}}
+JOBS = [JOB, ASK_JOB, WORKER_JOB]
 SQL_LLM = {"SQL_LLM_URL": os.environ.get("SQL_LLM_URL", "https://goes02-inference-caii.goes02-inference.demos.cloudera-labs.com"
                           "/namespaces/c00k-goes02-infer-859422-serving-default/endpoints/llama-3-sqlcoder-8b/openai/v1"),
            "SQL_LLM_MODEL": os.environ.get("SQL_LLM_MODEL", "defog/llama-3-sqlcoder-8b")}
@@ -52,7 +58,9 @@ APP = {"name": "Fraud Case Console", "subdomain": "hc-fraud-console", "script": 
        "cpu": 1, "memory": 4}
 UPLOAD = (["cai/bootstrap.py", "cai/fraud_data.py", "cai/agent.py", "cai/ask_data.py", "cai/mistral_agent.py",
            "cai/requirements.txt",
-           "cai/jobs/run_ask_data.py", "cai/notebooks/fraud_analysis.ipynb",
+           "cai/jobs/run_ask_data.py", "cai/notebooks/fraud_analysis.ipynb", "cai/jobs/run_worker.py",
+           "cde_jobs/hc_fraud_pipeline.py", "mistral_workflows/__init__.py", "mistral_workflows/run.py",
+           "mistral_workflows/hc_fraud_workflow.py", "mistral_workflows/steps.py", "mistral_workflows/client.py",
            "cai/app/app.py", "cai/app/launch.py", "cai/jobs/run_llm_analysis.py", "cde_jobs/hc_fraud_llm.py",
            "dags/hc_fraud_local/__init__.py", "dags/hc_fraud_local/cde_api.py"])
 
@@ -133,7 +141,8 @@ def deploy():
     for spec in JOBS:
         body = {**spec, "runtime_identifier": rt}
         if spec["name"] in existing:
-            cai("PATCH", f"/projects/{pid}/jobs/{existing[spec['name']]['id']}", json=body)
+            upd = {**body, **({"environment": json.dumps(body["environment"])} if "environment" in body else {})}
+            cai("PATCH", f"/projects/{pid}/jobs/{existing[spec['name']]['id']}", json=upd)   # PATCH wants a string
             print(f"[cai] updated job {spec['name']}")
         else:
             job = cai("POST", f"/projects/{pid}/jobs", json=body)
@@ -210,6 +219,22 @@ if __name__ == "__main__":
     elif cmd == ["run-ask"]:
         qs = "||".join(sys.argv[2:])   # optional questions
         sys.exit(0 if run_job(env={"HC_QUESTIONS": qs} if qs else None, name=ASK_JOB["name"]) == "ENGINE_SUCCEEDED" else 1)
+    elif cmd == ["start-worker"]:   # long-running: do not wait for completion
+        pid = project_id()
+        job = next(j for j in cai("GET", f"/projects/{pid}/jobs", params={"page_size": 100})["jobs"]
+                   if j["name"] == WORKER_JOB["name"])
+        run = cai("POST", f"/projects/{pid}/jobs/{job['id']}/runs", json={})
+        print(f"[cai] worker job run {run['id']} started (log: CDE resource hc_fraud_pipeline/cai_logs/hc-fraud-worker.log)")
+    elif cmd == ["stop-worker"]:
+        pid = project_id()
+        job = next(j for j in cai("GET", f"/projects/{pid}/jobs", params={"page_size": 100})["jobs"]
+                   if j["name"] == WORKER_JOB["name"])
+        for r in cai("GET", f"/projects/{pid}/jobs/{job['id']}/runs", params={"page_size": 20})["job_runs"]:
+            if r["status"] in ("ENGINE_SCHEDULING", "ENGINE_STARTING", "ENGINE_RUNNING"):
+                cai("POST", f"/projects/{pid}/jobs/{job['id']}/runs/{r['id']}:stop", json={})
+                print(f"[cai] stopped worker job run {r['id']}")
+    elif cmd == ["worker-log"]:
+        print(fetch_log("hc-fraud-worker")[-6000:])
     elif cmd == ["app-status"]:
         sys.exit(0 if app_status() == "APPLICATION_RUNNING" else 1)
     else:
