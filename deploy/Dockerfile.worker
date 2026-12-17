@@ -1,0 +1,21 @@
+# Mistral managed deployment of the healthcare fraud workflow worker.
+# Built by Mistral from this repository; CMD starts the worker. Python 3.14 = the CDE Spark runtime's Python
+# (required for the Python UDF used by the explanation step over Spark Connect).
+FROM python:3.14-slim
+WORKDIR /app
+RUN pip install --no-cache-dir "mistralai-workflows==4.2.1" requests "pandas>=2.2" "pyarrow>=15" \
+      grpcio grpcio-status "protobuf<8" googleapis-common-protos zstandard pyjwt vyper-config pyyaml setuptools
+COPY cai/ cai/
+COPY cde_jobs/hc_fraud_llm.py cde_jobs/hc_fraud_llm.py
+COPY dags/hc_fraud_local/ dags/hc_fraud_local/
+COPY mistral_workflows/ mistral_workflows/
+# Non-secret endpoints. Secrets are bound by the deployment as env vars:
+#   CDE_AWC_CLIENT_ID, CDE_AWC_CLIENT_SECRET (CDE access key), MISTRAL_HC_API_KEY (agents / model calls)
+# The CDE Spark Connect client (cdeconnect, pyspark_client) is downloaded from the CDE engine at boot.
+ENV PYTHONUNBUFFERED=1 \
+    HC_SCRATCH=/tmp/hc_fraud \
+    HC_CDE_COMPUTE=goes02-cde-cde-compute \
+    CDE_DE_ENDPOINT=https://cde-jobs-c006-goes02-cde-c-e84168.goes02-cde.demos.cloudera-labs.com \
+    CDE_AWC_ENDPOINT=https://console.goes02-aws-awc-proj.demos.cloudera-labs.com \
+    MISTRAL_API_URL=https://api.goes02-mistral-cluster.demos.cloudera-labs.com
+CMD ["python", "mistral_workflows/run.py", "worker"]

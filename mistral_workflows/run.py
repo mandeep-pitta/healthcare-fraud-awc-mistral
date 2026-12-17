@@ -16,19 +16,24 @@ sys.path[:0] = [REPO, os.path.join(REPO, "cai"), os.path.join(REPO, "dags"), os.
 
 import mistral_agent  # noqa: E402
 
-SERVER = mistral_agent.API
-DEPLOYMENT = os.environ.get("HC_WF_DEPLOYMENT", "hc-fraud-mpitta")
+MANAGED = bool(os.environ.get("MISTRAL_SA_TOKEN_PATH"))   # Mistral managed deployment: platform injects auth + URL
+SERVER = os.environ.get("SERVER_URL", mistral_agent.API) if MANAGED else mistral_agent.API
+DEPLOYMENT = os.environ.get("DEPLOYMENT_NAME") if MANAGED else os.environ.get("HC_WF_DEPLOYMENT", "hc-fraud-mpitta")
 WORKFLOW = "hc-fraud-prepayment-investigation"
-os.environ.setdefault("MISTRAL_API_KEY", mistral_agent._key())
-os.environ["SERVER_URL"] = SERVER          # the SDK defaults to https://api.mistral.ai; pin the private platform
+if not MANAGED:
+    os.environ.setdefault("MISTRAL_API_KEY", mistral_agent._key())
+    os.environ["SERVER_URL"] = SERVER      # the SDK defaults to https://api.mistral.ai; pin the private platform
 
 
 def worker():
     from mistralai import workflows
     from mistral_workflows.hc_fraud_workflow import FraudPrepaymentInvestigation, ProviderCase
-    config = workflows.WorkflowsConfig(worker=workflows.WorkerConfig(deployment_name=DEPLOYMENT, server_url=SERVER))
-    print(f"[worker] serving {WORKFLOW} on {SERVER} (deployment {DEPLOYMENT})", flush=True)
-    asyncio.run(workflows.run_worker([FraudPrepaymentInvestigation, ProviderCase], config=config))
+    config = None if MANAGED else workflows.WorkflowsConfig(
+        worker=workflows.WorkerConfig(deployment_name=DEPLOYMENT, server_url=SERVER))
+    print(f"[worker] serving {WORKFLOW} on {SERVER} (deployment {DEPLOYMENT}, {'managed' if MANAGED else 'local'})",
+          flush=True)
+    wfs = [FraudPrepaymentInvestigation, ProviderCase]
+    asyncio.run(workflows.run_worker(wfs) if config is None else workflows.run_worker(wfs, config=config))
 
 
 def start(new_claims=200):

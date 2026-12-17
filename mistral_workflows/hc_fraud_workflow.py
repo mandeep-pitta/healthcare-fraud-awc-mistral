@@ -166,15 +166,24 @@ class FraudPrepaymentInvestigation:
         recorded = await record_cases(list(cases), self.state["decisions"], run)
 
         self._phase("writing executive brief (Executive Briefer)")
-        summary = {"new_claims": ingest["new_claims"], "flagged": triage["flagged"],
-                   "amount_held": triage["amount_held"], "by_risk_level": triage["by_risk_level"],
-                   "triage_note": triage["note"],
-                   "cases": [{"provider": c["provider_id"], "provider_name": c["provider_name"], "claim": c["claim_id"],
-                              "compliance": c["verdict"], "review_rounds": len(c["history"]),
-                              "decision": next(d["decision"] for d in recorded["decisions"] if d["claim_id"] == c["claim_id"])}
-                             for c in cases],
-                   "approval_timed_out": bool(self.state.get("approval_timed_out"))}
+        decided = {d["claim_id"]: d["decision"] for d in recorded["decisions"]}
+        summary = {
+            "run": {"new_claims": ingest["new_claims"], "flagged_new_claims": triage["flagged"],
+                    "status": "all steps completed; investigations finished; decisions recorded"},
+            "pre_payment_queue": {"note": "Payment holds from triage. These are queue actions, NOT SIU referrals.",
+                                  "amount_held_usd": triage["amount_held"], "by_risk_level": triage["by_risk_level"]},
+            "siu_referrals": [{"provider_id": c["provider_id"], "provider_name": c["provider_name"],
+                               "claim_id": c["claim_id"], "compliance_verdict": c["verdict"],
+                               "review_rounds": len(c["history"]), "human_decision": decided.get(c["claim_id"]),
+                               "decided_by": (self.state["decisions"].get(c["claim_id"]) or {}).get("reviewer",
+                                                                                                    "timeout default")}
+                              for c in cases],
+            "approval_timed_out": bool(self.state.get("approval_timed_out"))}
         brief = await executive_brief(summary)
         self.state["brief"] = brief["brief"]
         self._phase("completed")
-        return {**summary, "status": "completed", "brief": brief["brief"]}
+        return {"status": "completed", "new_claims": ingest["new_claims"], "flagged": triage["flagged"],
+                "amount_held": triage["amount_held"], "brief": brief["brief"],
+                "cases": [{"provider": r["provider_id"], "claim": r["claim_id"], "compliance": r["compliance_verdict"],
+                           "review_rounds": r["review_rounds"], "decision": r["human_decision"]}
+                          for r in summary["siu_referrals"]], "summary": summary}

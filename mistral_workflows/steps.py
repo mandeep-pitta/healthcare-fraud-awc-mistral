@@ -75,7 +75,9 @@ def explain_new_claims(first_new_claim_id):
            "--endpoint-url", mistral_agent.API + "/v1/chat/completions", "--api-key-file",
            os.path.expanduser(os.environ.get("MISTRAL_API_KEY_FILE", "~/.mistral/api_key")),
            "--min-claim-id", first_new_claim_id]
-    out = subprocess.run(cmd, capture_output=True, text=True, timeout=3000)
+    # in the managed container there is no key file: the job reads LLM_API_KEY from the environment instead
+    env = {**os.environ, "LLM_API_KEY": mistral_agent._key()}
+    out = subprocess.run(cmd, capture_output=True, text=True, timeout=3000, env=env)
     log = out.stdout + out.stderr
     m = re.search(r"to process=(\d+)", log)
     errors = re.search(r"llm errors after retries: (\d+)", log)

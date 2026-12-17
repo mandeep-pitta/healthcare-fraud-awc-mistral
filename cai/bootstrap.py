@@ -53,8 +53,7 @@ def install_clients(extra=()):
         pkgs = sorted(glob.glob(os.path.join(VENDOR, "pyspark_client*.tar.gz"))) + \
             sorted(glob.glob(os.path.join(VENDOR, "cdeconnect*.tar.gz")))
         if len(pkgs) < 2:
-            raise RuntimeError(f"CDE Spark Connect client tarballs not found in {VENDOR} "
-                               "(download them from CDE > Sessions > Connect tab)")
+            pkgs = download_clients()   # e.g. the managed worker container: fetch them from the CDE engine
         pkgs += list(extra)
     log(f"installing {[os.path.basename(p) for p in pkgs]} into {PYLIB}")
     os.makedirs(PYLIB, exist_ok=True)
@@ -63,6 +62,31 @@ def install_clients(extra=()):
     if PYLIB not in sys.path:
         sys.path.insert(0, PYLIB)
     importlib.invalidate_caches()
+
+
+def download_clients():
+    """Download pyspark_client + cdeconnect from the CDE engine's downloads endpoint (needs the CDE access key)."""
+    from hc_fraud_local import cde_api
+    import requests
+    base = f"{cde_api.settings()['de_endpoint']}/cde-compute/{COMPUTE}/downloads/cde/latest/"
+    hdr = {"Authorization": f"Bearer {cde_api.token()}"}
+    listing = requests.get(base, headers=hdr, timeout=60).json()
+    names = [f["name"] for f in listing if f["name"].endswith(".tar.gz")
+             and (f["name"].startswith("pyspark_client") or f["name"].startswith("cdeconnect"))]
+    out = os.path.join(SCRATCH, "vendor")
+    os.makedirs(out, exist_ok=True)
+    paths = []
+    for n in sorted(names, key=lambda x: 0 if x.startswith("pyspark") else 1):
+        path = os.path.join(out, n)
+        if not os.path.exists(path):
+            r = requests.get(base + n, headers=hdr, timeout=300)
+            r.raise_for_status()
+            open(path, "wb").write(r.content)
+        paths.append(path)
+    if len(paths) < 2:
+        raise RuntimeError(f"client tarballs not found at {base}")
+    log(f"downloaded {[os.path.basename(x) for x in paths]} from the CDE engine")
+    return paths
 
 
 def write_cde_config():

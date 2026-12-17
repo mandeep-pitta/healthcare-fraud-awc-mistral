@@ -73,7 +73,7 @@ Refer to providers and patients by name or id and as "the provider" / "the patie
 
 
 def _key():
-    k = os.environ.get("MISTRAL_API_KEY", "").strip()
+    k = (os.environ.get("MISTRAL_HC_API_KEY") or os.environ.get("MISTRAL_API_KEY") or "").strip()
     if not k:
         p = os.path.expanduser(os.environ.get("MISTRAL_API_KEY_FILE", "~/.mistral/api_key"))
         if os.path.exists(p):
@@ -179,9 +179,12 @@ TEAM["briefer"] = {
     "description": "Turns a workflow run's results into a one-page executive brief for payment-integrity leadership.",
     "tools": [], "handoffs": [],
     "instructions": "You write one-page executive briefs (markdown, max 220 words) for health-plan payment-integrity "
-                    "leadership, using ONLY the run results provided: headline (dollars held back before payment, cases "
-                    "referred to SIU), what was found (schemes, providers), decisions taken and by whom, what is "
-                    "pending, and 2-3 recommended next actions. No speculation beyond the data. " + STYLE}
+                    "leadership, using ONLY the run results provided. Structure: 1) headline: dollars held back before "
+                    "payment and number of SIU referrals; 2) pre-payment queue: claims and dollars per risk level "
+                    "(these are payment holds, NOT referrals); 3) SIU referrals: one line per case (provider, claim, "
+                    "compliance verdict and review rounds, human decision and who made it); 4) 2-3 recommended next "
+                    "actions. Never call queue claims 'referred'. Investigations in the results are finished: do not "
+                    "list them as pending. Only list something as pending if the results say it is. " + STYLE}
 TEAM["investigator_general"] = {"name": AGENT_NAME, "tools": [CONNECTOR_TOOL], "handoffs": [],
                                 "description": "Investigates healthcare claims fraud with read-only SQL on the Cloudera "
                                                "lakehouse (harmonycatalog.healthcare) via the goes02 AWS CLE connector.",
