@@ -40,10 +40,18 @@ SQL_LLM = {"SQL_LLM_URL": os.environ.get("SQL_LLM_URL", "https://goes02-inferenc
                           "/namespaces/c00k-goes02-infer-859422-serving-default/endpoints/llama-3-sqlcoder-8b/openai/v1"),
            "SQL_LLM_MODEL": os.environ.get("SQL_LLM_MODEL", "defog/llama-3-sqlcoder-8b")}
 SQL_LLM_KEY_FILE = os.path.expanduser(os.environ.get("SQL_LLM_API_KEY_FILE", "~/.cai/inference_token"))
+MISTRAL = {"MISTRAL_API_URL": os.environ.get("MISTRAL_API_URL", "https://api.goes02-mistral-cluster.demos.cloudera-labs.com"),
+           "MISTRAL_MODEL": os.environ.get("MISTRAL_MODEL", "mistral-medium-latest"),
+           "MISTRAL_CONNECTOR": "goes02_aws_cle"}
+MISTRAL_KEY_FILE = os.path.expanduser(os.environ.get("MISTRAL_API_KEY_FILE", "~/.mistral/api_key"))
+# default arguments of the hc-fraud-llm-analysis job: Spark scores + Mistral explanations
+LLM_JOB_ARGS = ("--mode endpoint --hybrid --connect cai --parallelism 8 --model " + MISTRAL["MISTRAL_MODEL"] +
+                " --endpoint-url " + MISTRAL["MISTRAL_API_URL"] + "/v1/chat/completions")
 APP = {"name": "Fraud Case Console", "subdomain": "hc-fraud-console", "script": "cai/app/launch.py",
        "description": "Healthcare fraud case queue, LLM explanations, investigator decisions and agent chat",
        "cpu": 1, "memory": 4}
-UPLOAD = (["cai/bootstrap.py", "cai/fraud_data.py", "cai/agent.py", "cai/ask_data.py", "cai/requirements.txt",
+UPLOAD = (["cai/bootstrap.py", "cai/fraud_data.py", "cai/agent.py", "cai/ask_data.py", "cai/mistral_agent.py",
+           "cai/requirements.txt",
            "cai/jobs/run_ask_data.py", "cai/notebooks/fraud_analysis.ipynb",
            "cai/app/app.py", "cai/app/launch.py", "cai/jobs/run_llm_analysis.py", "cde_jobs/hc_fraud_llm.py",
            "dags/hc_fraud_local/__init__.py", "dags/hc_fraud_local/cde_api.py"])
@@ -114,8 +122,12 @@ def deploy():
     env.update(SQL_LLM)
     if os.path.exists(SQL_LLM_KEY_FILE):
         env["SQL_LLM_API_KEY"] = open(SQL_LLM_KEY_FILE).read().strip()
+    env.update(MISTRAL)
+    if os.path.exists(MISTRAL_KEY_FILE):
+        env["MISTRAL_API_KEY"] = env["LLM_API_KEY"] = open(MISTRAL_KEY_FILE).read().strip()
+        env["HC_LLM_ARGS"] = LLM_JOB_ARGS
     cai("PATCH", f"/projects/{pid}", json={"environment": json.dumps(env)})
-    print(f"[cai] project environment set: {sorted(k for k in env if k.startswith(('CDE_', 'HC_', 'SQL_')))}")
+    print(f"[cai] project environment set: {sorted(k for k in env if k.startswith(('CDE_', 'HC_', 'SQL_', 'MISTRAL_', 'LLM_')))}")
 
     existing = {j["name"]: j for j in cai("GET", f"/projects/{pid}/jobs", params={"page_size": 100})["jobs"]}
     for spec in JOBS:
@@ -192,7 +204,8 @@ if __name__ == "__main__":
         deploy()
     elif cmd == ["run-job"]:
         extra = sys.argv[2:]   # e.g. run-job --full-refresh
-        env = {"HC_LLM_ARGS": "--mode mock --connect cai " + " ".join(extra)} if extra else None
+        base = LLM_JOB_ARGS if os.path.exists(MISTRAL_KEY_FILE) else "--mode mock --connect cai"
+        env = {"HC_LLM_ARGS": base + " " + " ".join(extra)} if extra else None
         sys.exit(0 if run_job(env=env) == "ENGINE_SUCCEEDED" else 1)
     elif cmd == ["run-ask"]:
         qs = "||".join(sys.argv[2:])   # optional questions

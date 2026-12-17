@@ -15,6 +15,7 @@ CDE pipeline (load → silver → gold) ──► healthcare.* Iceberg tables �
 | `bootstrap.py` | Installs the CDE Spark Connect client from `vendor/`, writes the CDE config from env vars, finds or creates the session `hc-fraud-cai`, and returns a SparkSession |
 | `jobs/run_llm_analysis.py` | CAI job entry point: runs `cde_jobs/hc_fraud_llm.py` and uploads its log to CDE resource `hc_fraud_pipeline/cai_logs/` |
 | `fraud_data.py` | Data layer: KPIs, breakdowns, case queue, claim detail, provider profile, and `record_review` (append-only audit trail) |
+| `mistral_agent.py` | Mistral platform agent **Healthcare Fraud Investigator**: read-only Trino SQL on `harmonycatalog.healthcare` via the `goes02_aws_cle` MCP connector (`deploy`, `ask`) |
 | `ask_data.py` | Text-to-SQL: question → Cloudera AI Inference SQL model → read-only guard → Spark SQL on the session view `fraud_cases` |
 | `notebooks/fraud_analysis.ipynb` | JupyterLab notebook for CAI sessions: connect, ask questions, write your own Spark SQL, use the agent |
 | `jobs/run_ask_data.py` | CAI job `hc-fraud-ask-data`: answers a question set and logs the SQL and results |
@@ -106,3 +107,17 @@ python cai/agent.py "summary" "top open high risk phantom cases" "explain C05977
 | The `UploadFile` API **does not overwrite** an existing file | `deploy` deletes, uploads, then verifies by downloading |
 | Python UDFs over Spark Connect need **the same Python minor version** as CDE (3.14) | The deploy uses the Python 3.14 PBJ Workbench runtime |
 | CDE Spark Connect sessions expire (TTL) | `bootstrap.ensure_session()` recreates `hc-fraud-cai` (TTL `HC_SESSION_TTL`, default 4h) |
+
+## Mistral
+
+- `python cai/mistral_agent.py deploy` creates or updates the agent; `python cai/mistral_agent.py ask "q1" "follow-up"`
+  runs one conversation.
+- LLM job (CAI `hc-fraud-llm-analysis`, default `HC_LLM_ARGS`): `--mode endpoint --hybrid`. Spark keeps
+  risk_score, risk_level and recommended_action, and Mistral writes the explanation (JSON mode).
+- Built-in agent: when no `LLM_ENDPOINT_URL` is set and a Mistral key exists, it uses Mistral function calling over
+  its seven tools. Set `HC_AGENT_BRAIN=simulated` to force the deterministic planner.
+- Key: `~/.mistral/api_key` locally; `MISTRAL_API_KEY` / `LLM_API_KEY` in the project environment.
+- The Spark Connect session needs more than one executor core for LLM UDF work. `bootstrap.py` now creates
+  sessions with dynamic allocation (up to 4 × 2 cores).
+
+See [../docs/MISTRAL_DEMO.md](../docs/MISTRAL_DEMO.md) for the demo script.

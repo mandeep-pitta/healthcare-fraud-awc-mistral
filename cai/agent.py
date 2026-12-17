@@ -12,10 +12,12 @@ Each answer comes with a trace of the tool calls the agent made, so the UI can s
 import json
 import os
 import re
+import urllib.error
 import urllib.request
 
 import ask_data
 import fraud_data as fd
+import mistral_agent
 
 CLAIM_RE = re.compile(r"\bC\d{5}\b", re.I)
 PROVIDER_RE = re.compile(r"\bPR\d{3}\b", re.I)
@@ -53,6 +55,11 @@ class FraudAgent:
     def __init__(self, spark, reviewer="agent"):
         self.spark, self.reviewer = spark, reviewer
         self.endpoint, self.model = os.environ.get("LLM_ENDPOINT_URL"), os.environ.get("LLM_MODEL")
+        self.key = os.environ.get("LLM_API_KEY", "")
+        if not (self.endpoint and self.model) and mistral_agent.configured() and os.environ.get("HC_AGENT_BRAIN") != "simulated":
+            # default to the Mistral platform for tool calling when a Mistral key is available
+            self.endpoint = mistral_agent.API + "/v1/chat/completions"
+            self.model, self.key = mistral_agent.MODEL, mistral_agent._key()
         self.mode = "endpoint" if (self.endpoint and self.model) else "simulated"
 
     # ------------------------------------------------------------------ tools
@@ -206,15 +213,20 @@ class FraudAgent:
     def _chat(self, messages):
         body = json.dumps({"model": self.model, "messages": messages, "temperature": 0,
                            "tools": [{"type": "function", "function": t} for t in TOOLS]}).encode()
-        key = os.environ.get("LLM_API_KEY", "")
+        key = self.key
         req = urllib.request.Request(self.endpoint, data=body, method="POST", headers={
             "Content-Type": "application/json", **({"Authorization": f"Bearer {key}"} if key else {})})
-        with urllib.request.urlopen(req, timeout=120) as resp:
-            return json.loads(resp.read())["choices"][0]["message"]
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                return json.loads(resp.read())["choices"][0]["message"]
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"LLM endpoint {e.code}: {e.read().decode(errors='replace')[:600]}") from None
 
     def _ask_endpoint(self, text, history):
         msgs = [{"role": "system", "content": "You are a healthcare payment-integrity investigator assistant. Use the "
-                 "tools to answer from data; never invent claim facts. Only record a decision when explicitly asked."}]
+                 "tools to answer from data; never invent claim facts or numbers. For counts, totals, rankings or "
+                 "trends use ask_data. Only call record_decision when the user explicitly asks to record a decision. "
+                 "Answer in concise markdown with the key numbers first; refer to people as the provider / the patient."}]
         msgs += history[-8:] + [{"role": "user", "content": text}]
         trace = []
         for _ in range(6):
@@ -222,7 +234,12 @@ class FraudAgent:
             calls = m.get("tool_calls") or []
             if not calls:
                 return m.get("content") or "", trace
-            msgs.append(m)
+            # echo the assistant turn back with standard fields only (Mistral rejects extras such as "index")
+            msgs.append({"role": "assistant", "content": m.get("content") or "",
+                         "tool_calls": [{"id": c["id"], "type": "function",
+                                         "function": {"name": c["function"]["name"],
+                                                      "arguments": c["function"].get("arguments") or "{}"}}
+                                        for c in calls]})
             for c in calls:
                 args = json.loads(c["function"].get("arguments") or "{}")
                 step = {"tool": c["function"]["name"], "args": args}
@@ -231,7 +248,7 @@ class FraudAgent:
                 except Exception as e:  # noqa: BLE001
                     step["result"], step["error"] = None, str(e)
                 trace.append(step)
-                msgs.append({"role": "tool", "tool_call_id": c["id"],
+                msgs.append({"role": "tool", "tool_call_id": c["id"], "name": step["tool"],
                              "content": json.dumps(step["result"], default=str)[:6000]})
         return "I stopped after 6 tool rounds.", trace
 

@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) 
 import bootstrap  # noqa: E402
 import ask_data  # noqa: E402
 import fraud_data as fd  # noqa: E402
+import mistral_agent  # noqa: E402
 from agent import FraudAgent  # noqa: E402
 
 st.set_page_config(page_title="Fraud Case Console", page_icon="🩺", layout="wide")
@@ -176,27 +177,49 @@ with tab_ask:
 
 # ---------------------------------------------------------------------- agent
 with tab_agent:
-    if "agent" not in st.session_state:
-        st.session_state.agent = FraudAgent(spark(), reviewer=REVIEWER)
-        st.session_state.chat = []
-    ag = st.session_state.agent
-    st.caption(f"Agent brain: **{ag.mode}**"
-               + ("" if ag.mode == "endpoint" else " (set LLM_ENDPOINT_URL and LLM_MODEL to use a real model)")
-               + ". Try: *flagged amount per state* · *summary* · *top open high risk phantom cases* · *explain C05977* · *profile PR090* · "
-                 "*draft an SIU referral for C05977* · *mark C05977 as confirmed fraud*")
-    for msg in st.session_state.chat:
+    engines = (["Mistral Investigator · lakehouse connector"] if mistral_agent.configured() else []) + \
+              ["Built-in agent · Spark tools"]
+    engine = st.radio("Agent", engines, horizontal=True, label_visibility="collapsed")
+    mistral_mode = engine.startswith("Mistral")
+    key = "chat_mistral" if mistral_mode else "chat_builtin"
+    st.session_state.setdefault(key, [])
+    if mistral_mode:
+        st.caption(f"**{mistral_agent.AGENT_NAME}** runs on the Mistral platform (`{mistral_agent.MODEL}`) and "
+                   f"queries `harmonycatalog.healthcare` itself with read-only Trino SQL through the "
+                   f"`{mistral_agent.CONNECTOR}` connector; the conversation is kept on the Mistral side. "
+                   "Try: *which 3 providers look most suspicious versus their specialty peers?* · "
+                   "*investigate the worst one and recommend next steps* · *what changed in the last month?*")
+    else:
+        if "agent" not in st.session_state:
+            st.session_state.agent = FraudAgent(spark(), reviewer=REVIEWER)
+        ag = st.session_state.agent
+        st.caption(f"Brain: **{ag.mode}** (`{ag.model or 'simulated planner'}`), tools run on CDE Spark Connect and "
+                   "can record decisions. Try: *compare PR089 and PR104* · *draft an SIU referral for C05977* · "
+                   "*flagged amount per state* · *mark C05977 as confirmed fraud*")
+    if st.button("New conversation", key=f"reset_{key}"):
+        st.session_state[key], st.session_state["mistral_conv"] = [], None
+        st.rerun()
+    for msg in st.session_state[key]:
         with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
+            st.markdown(msg["content"], unsafe_allow_html=mistral_mode)
             if msg.get("trace"):
-                with st.expander(f"🔧 {len(msg['trace'])} tool call(s)"):
+                with st.expander(f"🔧 {len(msg['trace'])} tool call(s)"
+                                 + (f" · {msg['meta']}" if msg.get("meta") else "")):
                     for s in msg["trace"]:
-                        st.markdown(f"`{s['tool']}` {s['args']}")
+                        sql = s["args"].get("sql") if isinstance(s.get("args"), dict) else None
+                        st.markdown(f"`{s['tool']}`")
+                        st.code(sql, language="sql") if sql else st.write(s["args"])
     if prompt := st.chat_input("Ask the investigator agent…"):
-        st.session_state.chat.append({"role": "user", "content": prompt})
-        with st.spinner("Working…"):
-            hist = [{"role": m["role"], "content": m["content"]} for m in st.session_state.chat[:-1]]
-            res = ag.ask(prompt, hist)
-        st.session_state.chat.append({"role": "assistant", "content": res["answer"], "trace": res["trace"]})
+        st.session_state[key].append({"role": "user", "content": prompt})
+        with st.spinner("Investigating…"):
+            if mistral_mode:
+                res = mistral_agent.ask(prompt, st.session_state.get("mistral_conv"))
+                st.session_state["mistral_conv"] = res["conversation_id"]
+                meta = f"{res['latency_ms'] / 1000:.0f}s · {res['usage'].get('total_tokens', 0):,} tokens"
+            else:
+                hist = [{"role": m["role"], "content": m["content"]} for m in st.session_state[key][:-1]]
+                res, meta = ag.ask(prompt, hist), None
+        st.session_state[key].append({"role": "assistant", "content": res["answer"], "trace": res["trace"], "meta": meta})
         if any(s["tool"] == "record_decision" for s in res["trace"]):
             refresh()
         st.rerun()

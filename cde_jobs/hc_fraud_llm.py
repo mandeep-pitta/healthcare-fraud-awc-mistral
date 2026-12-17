@@ -38,6 +38,15 @@ SYSTEM_PROMPT = (
     "\"recommended_action\": string, \"confidence\": 0-1, \"explanation\": string}."
 )
 
+HYBRID_PROMPT = (
+    "You are a healthcare payment-integrity analyst. Given one flagged medical claim and its evidence, write "
+    "2-3 plain sentences for an investigator explaining why it is suspicious. Cite the specific evidence: days "
+    "after the date of death, identical submissions, billed amount versus the peer average, the coding rule "
+    "rationale, and the provider's flagged-claim history, whichever are present. Do not invent facts, do not "
+    "give a risk score, and refer to people as the patient or the provider. "
+    "Respond with JSON only: {\"explanation\": string}."
+)
+
 LLM_RESULT = T.StructType([
     T.StructField("risk_score", T.DoubleType()),
     T.StructField("risk_level", T.StringType()),
@@ -113,15 +122,16 @@ def build_prompts(ev, model_name):
 
 
 # --------------------------------------------------------------------------- 3. the "LLM"
-def make_llm_udf(mode, model, endpoint_url, fail_rate, latency_ms, max_retries, temperature, api_key=""):
+def make_llm_udf(mode, model, endpoint_url, fail_rate, latency_ms, max_retries, temperature, api_key="",
+                 hybrid=False, json_mode=True):
     """Returns a UDF(prompt, evidence_json) -> LLM_RESULT. Everything inside runs on executors."""
 
-    def simulate(evidence_json, prompt, attempt):
+    def simulate(evidence_json, prompt, attempt, inject_failures=True):
         import hashlib, json, random
         e = json.loads(evidence_json)
         seed = int(hashlib.sha256((e["claim_id"] + PROMPT_VERSION).encode()).hexdigest()[:12], 16)
         rnd = random.Random(seed + attempt)
-        if rnd.random() < fail_rate:                       # simulated 429 / timeout
+        if inject_failures and rnd.random() < fail_rate:                       # simulated 429 / timeout
             raise RuntimeError("simulated rate limit (HTTP 429)")
         ft, src = e.get("fraud_type"), e.get("detection_source")
         rule_hit = src in ("RULE", "RULE+LABEL")
@@ -172,12 +182,14 @@ def make_llm_udf(mode, model, endpoint_url, fail_rate, latency_ms, max_retries, 
                "confidence": conf, "explanation": text.strip()}
         return json.dumps(out), len(prompt) // 4 + 120, len(text) // 4 + 40
 
-    def call_endpoint(prompt):
+    def call_endpoint(prompt, system=SYSTEM_PROMPT):
         import json, os, urllib.request
         key = os.environ.get("LLM_API_KEY") or api_key   # executor env wins; else the key shipped with the UDF
-        body = json.dumps({"model": model, "temperature": temperature, "max_tokens": 300,
-                           "messages": [{"role": "system", "content": SYSTEM_PROMPT},
-                                        {"role": "user", "content": prompt}]}).encode()
+        req_body = {"model": model, "temperature": temperature, "max_tokens": 300,
+                    "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
+        if json_mode:
+            req_body["response_format"] = {"type": "json_object"}
+        body = json.dumps(req_body).encode()
         req = urllib.request.Request(endpoint_url, data=body, method="POST",
                                      headers={"Content-Type": "application/json",
                                               **({"Authorization": f"Bearer {key}"} if key else {})})
@@ -196,6 +208,14 @@ def make_llm_udf(mode, model, endpoint_url, fail_rate, latency_ms, max_retries, 
                     if latency_ms:
                         _t.sleep(latency_ms / 1000.0)
                     content, pt, ct = simulate(evidence_json, prompt, attempt)
+                elif hybrid:   # Spark decides score / level / action; the model only writes the explanation
+                    base = json.loads(simulate(evidence_json, prompt, 0, inject_failures=False)[0])
+                    content, pt, ct = call_endpoint(prompt, system=HYBRID_PROMPT)
+                    m = re.search(r"\{.*\}", content, re.S)
+                    text = json.loads(m.group(0) if m else content).get("explanation")
+                    if not text:
+                        raise ValueError("no explanation in model output")
+                    content = json.dumps({**base, "explanation": text.strip()})
                 else:
                     content, pt, ct = call_endpoint(prompt)
                 m = re.search(r"\{.*\}", content, re.S)          # tolerate prose around the JSON
@@ -248,6 +268,9 @@ def main():
     ap.add_argument("--full-refresh", action="store_true", help="re-run every claim, ignoring unchanged prompts")
     ap.add_argument("--cost-per-1k-tokens", type=float, default=0.002, help="for the cost estimate only")
     ap.add_argument("--connect", default=None, help="CDE Spark Connect session name")
+    ap.add_argument("--hybrid", action="store_true",
+                    help="endpoint mode: Spark keeps risk score/level/action, the model writes only the explanation")
+    ap.add_argument("--no-json-mode", action="store_true", help="do not send response_format=json_object")
     ap.add_argument("--target", default=TARGET, help="output table (e.g. healthcare.fraud_llm_analysis_trial)")
     ap.add_argument("--api-key-file", default=None, help="file holding the endpoint bearer token (driver side)")
     a = ap.parse_args()
@@ -255,10 +278,11 @@ def main():
     if a.mode == "endpoint" and not a.endpoint_url:
         raise SystemExit("--endpoint-url is required with --mode endpoint")
     model = a.model if (a.mode == "endpoint" or a.model != "mock-llm-fraud-v1") else "mock-llm-fraud-v1"
+    label = f"{model}+spark-scores" if (a.mode == "endpoint" and a.hybrid) else model
 
     spark = get_spark(a.connect)
     t0 = time.time()
-    prompts = build_prompts(build_evidence(spark), model)
+    prompts = build_prompts(build_evidence(spark), label)
     total = prompts.count()
 
     todo = prompts
@@ -268,17 +292,17 @@ def main():
     if a.limit:
         todo = todo.orderBy("claim_id").limit(a.limit)
     n = todo.count()
-    print(f"[llm] flagged claims={total}  to process={n}  skipped (unchanged)={total - n}  mode={a.mode} model={model}")
+    print(f"[llm] flagged claims={total}  to process={n}  skipped (unchanged)={total - n}  mode={a.mode} model={label}")
 
     if n:
         udf = make_llm_udf(a.mode, model, a.endpoint_url, a.fail_rate, a.latency_ms, a.max_retries, a.temperature,
-                           api_key=read_api_key(a))
+                           api_key=read_api_key(a), hybrid=a.hybrid, json_mode=not a.no_json_mode)
         res = (todo.repartition(a.parallelism)
                    .withColumn("r", udf("prompt", "evidence_json"))
                    .select("claim_id", "fraud_type", "detection_source", F.col("amount").cast("double").alias("amount"),
                            "r.risk_score", "r.risk_level", "r.recommended_action", "r.confidence", "r.explanation",
                            "evidence_json", "prompt", "prompt_hash",
-                           F.lit(PROMPT_VERSION).alias("prompt_version"), F.lit(model).alias("model_name"),
+                           F.lit(PROMPT_VERSION).alias("prompt_version"), F.lit(label).alias("model_name"),
                            F.lit(a.mode).alias("mode"), "r.status", "r.attempts", "r.prompt_tokens",
                            "r.completion_tokens", "r.latency_ms", "r.error",
                            F.current_timestamp().alias("generated_at")))

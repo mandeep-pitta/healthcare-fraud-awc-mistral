@@ -24,6 +24,7 @@ data/*.csv ─► hc_fraud_load ─► hc_fraud_silver ─► hc_fraud_gold ─�
 | `cde_jobs/cde_deploy.py` | Creates the CDE resource and jobs, then runs them (`deploy`, `run`, `pipeline`, `every`) |
 | `dags/hc_fraud_dags.py` | Airflow 3 DAGs `hc_fraud_full_pipeline` (manual) and `hc_fraud_incremental` (hourly, starts paused) |
 | `dags/hc_fraud_local/` | CDE API client plus a stand-in operator, so the DAGs also run outside Cloudera Workflow Orchestrator |
+| `docs/MISTRAL_DEMO.md` | **Demo script**: Mistral agent over the CLE connector, hybrid explanations, talk track and proof points |
 | `docs/LLM_SIMULATION.md` | How to simulate an LLM in a Spark job, and how to switch to a real endpoint |
 | `cai/` | Cloudera AI layer: LLM analysis job, investigator agent and the Streamlit Fraud Case Console (see [cai/README.md](cai/README.md)) |
 
