@@ -3,7 +3,7 @@
 
   python demo/demo.py preflight     # GO / NO-GO checklist (run 30 min before and again 5 min before the demo)
   python demo/demo.py reset         # back to the 10k baseline: CDE hc_fraud_full, clear decisions, refresh explanations
-  python demo/demo.py up            # start the workflow worker + Fraud Case Console (http://127.0.0.1:8501)
+  python demo/demo.py up            # (re)start the Fraud Case Console (http://127.0.0.1:8501); always a fresh process
   python demo/demo.py rehearse      # full workflow run with automatic approvals (reviewer "rehearsal")
   python demo/demo.py down          # stop worker + Console, cancel the Spark session (frees CDE capacity)
 
@@ -142,6 +142,9 @@ def reset():
                          os.path.expanduser("~/.mistral/api_key")]).returncode
     if rc:
         sys.exit("[reset] LLM refresh failed")
+    if procs(f"streamlit run cai/app/app.py --server.port {CONSOLE_PORT}"):
+        print("[reset] restarting the Console (the Spark session was replaced)")
+        up()
     print(f"[reset] done in {int(time.time() - t0)}s")
 
 
@@ -159,14 +162,16 @@ def up():
         print("[up] workflow worker started (log ~/.hc_fraud_demo/worker.log)")
     else:
         print("[up] workflow worker already running")
-    if not procs(f"streamlit run cai/app/app.py --server.port {CONSOLE_PORT}"):
-        subprocess.Popen(["caffeinate", "-i", PY, "-m", "streamlit", "run", "cai/app/app.py", "--server.port",
-                          str(CONSOLE_PORT), "--server.address", "127.0.0.1", "--server.headless", "true",
-                          "--browser.gatherUsageStats", "false"], stdout=open(os.path.join(LOGS, "console.log"), "w"),
-                         stderr=subprocess.STDOUT, env=env, cwd=REPO, start_new_session=True)
-        print(f"[up] Console started → http://127.0.0.1:{CONSOLE_PORT}")
-    else:
-        print(f"[up] Console already running → http://127.0.0.1:{CONSOLE_PORT}")
+    console = procs(f"streamlit run cai/app/app.py --server.port {CONSOLE_PORT}")
+    if console:  # always restart: a long-running Console keeps old code and a client of a replaced Spark session
+        for p in console:
+            subprocess.run(["kill", p])
+        time.sleep(2)
+    subprocess.Popen(["caffeinate", "-i", PY, "-m", "streamlit", "run", "cai/app/app.py", "--server.port",
+                      str(CONSOLE_PORT), "--server.address", "127.0.0.1", "--server.headless", "true",
+                      "--browser.gatherUsageStats", "false"], stdout=open(os.path.join(LOGS, "console.log"), "w"),
+                     stderr=subprocess.STDOUT, env=env, cwd=REPO, start_new_session=True)
+    print(f"[up] Console {'restarted' if console else 'started'} → http://127.0.0.1:{CONSOLE_PORT}")
     time.sleep(8)
 
 

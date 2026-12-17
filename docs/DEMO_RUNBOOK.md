@@ -36,6 +36,9 @@ Mac: power adapter on, notifications off. `demo.py up` already wraps the worker 
 
 ## T–5 min: last check
 
+Always run `python demo/demo.py up` once more right before presenting: it restarts the Console as a fresh process
+(new code, new Spark connection). `reset` does this automatically at its end.
+
 `python demo/demo.py preflight` → 🟢 GO. Leave the Console on **🔁 Agent workflow**, with **New claims = 200**
 and **Providers = 3**.
 
@@ -81,7 +84,7 @@ and **Providers = 3**.
 | The workflow sits in **"ingesting new claims (CDE)"** for more than 3 minutes (CDE capacity) | Keep presenting tabs 2:30–6:00. If it is still stuck at 7:00: in **🔁 Agent workflow**, pick the **previous completed run** in the *Run* selector and walk through its cards, memos and brief. Studio keeps the full history. Afterwards, `python demo/demo.py down` frees the compute. |
 | The approval buttons do nothing | Refresh the page (🔄). The buttons send a signal, and the case changes to "decided" after the next refresh. As a last resort, run from a terminal: `python -c "import sys; sys.path[:0]=['.']; from mistral_workflows import client; client.send_review('<run id>', '<claim>', 'REFERRED_SIU', reviewer='presenter')"` |
 | The Mistral connector agent errors | Switch the agent tab to **Built-in agent · Spark tools** (Mistral function calling over our tools) and ask the same question. |
-| Lakehouse connection error banner in the Console | Click 🔄. The Console reconnects and creates a new Spark session if needed (about 1 minute). The workflow tab keeps working in the meantime. |
+| Lakehouse connection error banner, or the Console misbehaves | Click 🔄 first: the Console reconnects to the live Spark session (about 1 minute if a new one is needed). If it still misbehaves: `python demo/demo.py up`, which always starts a fresh Console, then reload the browser tab. The workflow keeps running in the meantime. |
 | Nobody approves within 30 minutes | By design the cases default to **NEEDS_INFO** and the run completes. That is a good talking point. |
 
 ## After the demo
