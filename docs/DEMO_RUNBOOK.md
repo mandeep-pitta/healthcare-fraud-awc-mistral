@@ -16,7 +16,7 @@ present the agent and text-to-SQL tabs, and you come back exactly when it pauses
 ## T–30 min: prepare
 
 ```bash
-cd mp-cde
+cd healthcare-fraud-awc-mistral   # your clone
 python cai/deploy_cai.py start-worker   # only if preflight says the CAI worker is not active (12 h job)
 python demo/demo.py up                  # Console → http://127.0.0.1:8501
 python demo/demo.py preflight           # every line ✅ (⚠️ is informational) → 🟢 GO

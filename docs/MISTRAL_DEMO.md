@@ -19,7 +19,7 @@ lakehouse directly.
 ## Before the demo (5 minutes)
 
 ```bash
-cd mp-cde
+cd healthcare-fraud-awc-mistral   # your clone
 python cde_jobs/cde_deploy.py run hc_fraud_full        # optional reset to the 10k baseline (rules + explanations)
 python cai/deploy_cai.py run-job                       # Mistral explanations (only new/changed claims are re-sent)
 caffeinate -i streamlit run cai/app/app.py             # Fraud Case Console → http://localhost:8501

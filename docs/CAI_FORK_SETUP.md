@@ -5,7 +5,7 @@ worker. No laptop is needed, except a browser to view the Console, which runs wh
 
 ## 1. Fork and create the project
 
-1. Fork `https://github.com/mandeep-pitta/mp-cde` on GitHub (or use it directly).
+1. Fork `https://github.com/mandeep-pitta/healthcare-fraud-awc-mistral` on GitHub (or use it directly).
 2. CAI workbench → **New Project** → **Git**, with the fork's HTTPS URL. Runtime: **Python 3.14** (PBJ Workbench or
    JupyterLab). It must match the CDE Spark runtime's Python for the Python UDFs.
 

@@ -5,7 +5,7 @@ clean baseline. The Mistral agents and workflows stay registered in Studio; they
 
 The Mac commands below assume:
 ```bash
-cd /tmp/mp-cde
+cd /tmp/mp-cde   # your local clone (folder name unchanged by the repo rename)
 PY=/tmp/cde_connect_env/bin/python
 ```
 
