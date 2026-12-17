@@ -23,6 +23,7 @@ PY=/tmp/cde_connect_env/bin/python
 | 6 | Browser | Open http://127.0.0.1:8501 | The header shows **1,604 flagged · $2,339,746 · 681 high risk · 0 reviewed** |
 | 7 | Browser | Open Mistral Studio → **Workflows** → `hc-fraud-prepayment-investigation` | |
 | 8 | Browser | Open Mistral Studio → **Agents** → `HC Fraud - Triage Lead` (optional) | |
+| 9 | Browser (only with Part 1 of the talk track) | CDE → **Resources** → `hc_fraud_pipeline`; CDE → **Job Runs** with a completed `hc_fraud_load` and `hc_fraud_full`; Hue with the check query | Show completed runs; don't run CDE jobs live |
 
 **If preflight is not 🟢 GO:**
 

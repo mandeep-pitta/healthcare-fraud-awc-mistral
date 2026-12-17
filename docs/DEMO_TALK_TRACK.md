@@ -15,6 +15,7 @@ How to read this file:
 ## The flow at a glance
 
 ```
+ P Platform + Spark load (+3)  optional: Anywhere Cloud, CSV → Bronze/Silver/Gold on CDE
  1 Hook (1 min)               DOJ 2026: $6.5B, 455 charged → pay-and-chase loses money
  2 The lakehouse (1.5 min)    10,000 claims → 4 auditable Spark rules → 1,604 cases
  3 One case (1.5 min)         Spark decides, Mistral explains: no black box
@@ -74,6 +75,88 @@ demo. That makes the story easy to follow: **the headline, the rule, the claim, 
   | Wound care / skin substitutes | Allograft units per patient far above specialty peers |
   | Hospice | Long hospice stays with live discharge; patients who aren't terminal |
   | Medicaid fraud | Same rules, on Medicaid claims; billed hours above a 24-hour day |
+
+## Part 1 (optional, +3 min): the platform and the data load
+
+Present this block **before** the 15-minute core when the audience doesn't know Cloudera Anywhere Cloud yet. The core
+timings below then start after it: you click **▶ Run workflow** at about minute 7 instead of 4.
+
+**Have these tabs ready** (in addition to the core tabs):
+1. CDE → **Resources** → `hc_fraud_pipeline`
+2. CDE → **Job Runs**: a completed run of `hc_fraud_load` and one of `hc_fraud_full`
+3. Data Explorer / Hue, with the check query from [PREWORK.md](PREWORK.md#4-check-the-result-hue--trino) ready
+
+> ⚠️ **Don't run CDE batch jobs live** (`hc_fraud_load`, `hc_fraud_full`). The Console holds a Spark Connect session,
+> and on the shared compute that blocks batch jobs. Also, `hc_fraud_full` resets the data. **Show completed runs**,
+> which you have after every `demo.py reset` or setup.
+
+### Scene P1: Cloudera Anywhere Cloud (1.5 min)
+
+**Screen:** the Anywhere Cloud console home, showing the services in the environment.
+
+🗣 Say:
+> "Everything you'll see runs on **Cloudera Anywhere Cloud**: Cloudera's **modular hybrid data and AI platform**.
+> Three ideas matter for a health plan:
+>
+> - **Hybrid by default:** the same services run in a public cloud, a sovereign cloud, your own data center, or
+>   air-gapped. Workloads can move between them.
+> - **Modular by design:** you turn on only the services you need. Today that's Data Engineering for Spark, the
+>   Lakehouse Engine for SQL on Iceberg, Cloudera AI, and **Mistral AI, which is now a service on the platform**, so
+>   the models and agents run in your environment.
+> - **Sovereign by deployment:** **PHI and your models stay under your control**, with PII masking and audit
+>   lineage. For claims data, that's the starting point, not a nice-to-have.
+>
+> And it's **zero-copy**: every engine reads the **same open Apache Iceberg tables in place**. Spark writes them,
+> SQL and dashboards read them, and the AI agents query them. No extracts, no copies of patient data."
+
+👉 Point: the services on screen (Data Engineering, Lakehouse Engine, Cloudera AI, Mistral AI, Data Visualization).
+
+> **Optional line:** *"Cloudera's own multi-agent interface, Maui, follows the same principle you'll see in our
+> workflow: nothing changes until a person approves it."*
+
+↪ Bridge: *"Let's see how the claims got into the lakehouse."*
+
+### Scene P2: loading the initial data with Spark (1.5 min)
+
+▶ Do: **CDE → Resources → `hc_fraud_pipeline`**.
+
+👉 Point: the three CSV files in `data/` (2,000 patients, 200 providers, 10,000 claims) and the two Spark scripts.
+
+🗣 Say:
+> "The demo starts the way a real project does: raw files. Claims, patients and providers, synthetic but realistic.
+> They sit in a CDE resource next to the Spark code that processes them."
+
+▶ Do: **CDE → Jobs**. Show the job list, then open the completed **`hc_fraud_load`** run → **Logs**.
+
+👉 Point: the `[check] OK` lines, e.g. `claims_10k: actual=10000 expected=10000`.
+
+🗣 Say:
+> "This Spark job on **Cloudera Data Engineering** loads the files into **Bronze** Iceberg tables, exactly as they
+> arrived. Every job checks its own output, so a bad load stops right here and never reaches an investigator."
+
+▶ Do: open the completed **`hc_fraud_full`** run → **Logs** (optionally the **Spark UI**).
+
+🗣 Say:
+> "The second job builds the medallion layers:
+> - **Silver** is typed and cleaned: dates, amounts and fraud labels normalized, and bad rows rejected into their
+>   own table.
+> - **Gold** applies the **four fraud rules**: phantom billing, duplicate claims, upcoding and unnecessary
+>   procedures.
+>
+> It's Spark 4.1 writing **Iceberg v3** tables, so every change is versioned and auditable, and new claims are
+> **MERGEd in**, not reloaded. That's what the workflow will do with 200 new claims in a few minutes."
+
+▶ Do (optional): **Data Explorer / Hue** → run the check query.
+
+🗣 Say:
+> "Same tables, different engine: no copy, no export. **10,000 claims, 1,604 flagged.** This is the data our
+> dashboard, our analysts and our AI agents all work from."
+
+↪ Bridge into the core: *"So that's the foundation. Now let's look at it the way an investigator would."* Then go
+to Scene 1, starting at the second paragraph ("Most of it is found after the money has gone out…"). You've already
+told the hook.
+
+> **Order with Part 1:** hook (Scene 1, first paragraph only), then P1, then P2, then Scene 2 onwards.
 
 ---
 
@@ -278,6 +361,10 @@ Then: *"What would you want to see on your own claims data?"*
 | *What if a step fails mid-run?* | Mistral Workflows is durable: steps retry, and every step and input is recorded in Studio. |
 | *Is it real-time?* | This demo runs on demand. The same jobs can run on a schedule, or on arrival, via CDE and Airflow. |
 | *Can we add our own rules?* | Yes. A rule is a Spark expression in the gold job. Add it, re-run, and the agents use it automatically. |
+| *Where can Anywhere Cloud run?* | Public cloud, sovereign cloud, your own data center or air-gapped, and workloads can move between them. |
+| *Do the AI models see our PHI outside our environment?* | Mistral AI runs as a service on the platform, in your environment. The agents query the governed Iceberg tables in place, read-only. |
+| *Why Spark and not just SQL for the load?* | The same job handles files, cleansing, rules, MERGE of new claims and Python UDFs, at any volume. And every job checks its own output. |
+| *Can other tools use these tables?* | Yes. They are open Apache Iceberg tables: Trino, CDV, Spark and any Iceberg engine read the same data with no copy. |
 | *How does it scale?* | Spark on CDE scales with the data. Investigations run as parallel child workflows. |
 
 ## If something goes wrong: what to say while you fix it
