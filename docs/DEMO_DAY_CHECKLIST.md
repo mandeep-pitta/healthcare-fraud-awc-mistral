@@ -26,7 +26,7 @@ session is running it's yours for 4 hours, so don't run `reset`, `setup_project.
 | 6 | Browser | Open http://127.0.0.1:8501 | The header shows **1,604 flagged · $2,339,746 · 681 high risk · 0 reviewed** |
 | 7 | Browser | Open Mistral Studio → **Workflows** → `hc-fraud-prepayment-investigation` | |
 | 8 | Browser | Open Mistral Studio → **Agents** → `HC Fraud - Triage Lead` (optional) | |
-| 9 | Browser (talk-track steps 2–4) | CDE → **Resources** → `hc_fraud_pipeline`; CDE → **Job Runs** with a completed `hc_fraud_load` and `hc_fraud_full`; Hue with the check query | Show completed runs; don't run CDE jobs live |
+| 9 | Browser (talk-track steps 2–4) | CDE → **Resources** → `hc_fraud_pipeline`; CDE → **Job Runs** with a completed `hc_fraud_load` and `hc_fraud_reset`; Hue / Data Explorer with [trino_demo_queries.sql](trino_demo_queries.sql) | Show completed runs; don't run CDE jobs live |
 
 **If preflight is not 🟢 GO:**
 

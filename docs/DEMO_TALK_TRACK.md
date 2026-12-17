@@ -15,7 +15,7 @@ Background facts, Q&A and fixes are in the appendix at the end. Start-up and shu
 | 1 | The hook | 0:00 | Console header |
 | 2 | Cloudera Anywhere Cloud | 1:00 | Anywhere Cloud console |
 | 3 | Cloudera Maui | 2:30 | Maui |
-| 4 | Loading the data with Spark | 3:00 | CDE |
+| 4 | Loading the data with Spark (+ Trino) | 3:00 | CDE, then Hue (Trino) |
 | 5 | The fraud picture | 4:30 | Console: KPIs + Case queue |
 | 6 | One case, no black box | 5:30 | Console: Claim detail |
 | 7 | The investigator agent | 6:30 | Console: Investigator agent |
@@ -23,7 +23,7 @@ Background facts, Q&A and fixes are in the appendix at the end. Start-up and shu
 | 9 | Ask the data | 8:00 | Console: Ask the data |
 | 10 | The agent team at work | 10:00 | Console: Agent workflow |
 | 11 | **✅ The human decision** | **12:00** | Console: Agent workflow |
-| 12 | Close the loop | 12:30 | Console: Brief + Review log |
+| 12 | Close the loop (+ Trino audit) | 12:30 | Console: Brief + Review log, then Hue (Trino) |
 | 13 | Wrap-up | 15:00 | Console header |
 
 **Short version (about 12 min):** skip steps 2–4 and say step 2's first paragraph after the hook. Click Run workflow
@@ -38,6 +38,7 @@ at about 4:00.
 2. **Anywhere Cloud console:** the services home, and Maui (if enabled)
 3. **CDE:** Resources → `hc_fraud_pipeline`, then **Job Runs** (completed `hc_fraud_load`, and `hc_fraud_reset` or `hc_fraud_full`)
 4. **Mistral Studio:** Workflows → `hc-fraud-prepayment-investigation`
+5. **Hue / Data Explorer (Trino):** with [trino_demo_queries.sql](trino_demo_queries.sql) pasted in, queries 1 and 5 ready
 
 **In the Console, set Agent workflow** to *New claims = 200, Providers = 3*.
 
@@ -120,6 +121,13 @@ actual=10000`.
 > "The next job builds **Silver**, cleaned and typed, and **Gold**, where **four fraud rules** run: phantom billing,
 > duplicate claims, upcoding and unnecessary procedures. Iceberg tables are **versioned and auditable**, and new
 > claims are **merged in**, not reloaded."
+
+**Click:** **Hue / Data Explorer** → run **query 1** from [trino_demo_queries.sql](trino_demo_queries.sql) (fraud by
+scheme).
+
+**Say:**
+> "And here's the same Gold table from **Trino**, on the **Lakehouse Engine**. Spark wrote it; Trino reads it **in
+> place**. **No copy, no export.** Any Iceberg engine, any BI tool, the same governed data."
 
 **Then:** *"Now let's look at it the way an investigator would."* → back to the Console.
 
@@ -238,6 +246,13 @@ Mistral side, too."*
 **Say:**
 > "The lakehouse is updated, every engine sees it at once, and the audit trail shows **who approved what**."
 
+**Click:** **Hue / Data Explorer** → run **query 5** (the decisions you just made), then **query 6** (Iceberg
+snapshots).
+
+**Say:**
+> "Same audit trail from Trino: the decisions you just saw me make, seconds ago. And every change to the claims is
+> an **Iceberg snapshot**, so an auditor can see exactly what the data looked like at any point in time."
+
 ---
 
 ## Step 13 · Wrap-up `15:00 – 16:00`
@@ -314,3 +329,20 @@ Mistral side, too."*
 | Approve seems to do nothing | *"That's a signal to the workflow; let's refresh."* | 🔄 |
 | Maui isn't available | Say step 3 over the services home | Skip the live question |
 | Nobody approves within 30 minutes | *"By design, cases default to 'needs info'."* | Nothing |
+
+## E. Trino queries
+
+All of them are in [trino_demo_queries.sql](trino_demo_queries.sql), ready to paste into Hue / Data Explorer.
+Catalog `harmonycatalog`, schema `healthcare`.
+
+| # | Shows | Where in the demo |
+|---|---|---|
+| 1 | Fraud by scheme: cases and dollars | Step 4 |
+| 2 | Top 5 providers by flagged dollars | If asked; matches step 7's agent answer |
+| 3 | C05977: rule + risk score + Mistral explanation in one row | If asked, after step 6 |
+| 4 | Dollars by risk level and recommended action | If asked |
+| 5 | The decisions just made (audit trail) | Step 12 |
+| 6 | Iceberg snapshots of `silver_claims` (time travel) | Step 12 |
+
+The Mistral agent in step 7 uses the same Trino engine, through the CLE connector.
+
