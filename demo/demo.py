@@ -195,8 +195,13 @@ def up():
 
 def down():
     for pat in ("mistral_workflows/run.py worker", "streamlit run cai/app/app.py"):
-        for p in procs(pat):
-            subprocess.run(["kill", p])
+        for _ in range(3):   # the caffeinate wrapper and its python child are separate processes
+            left = procs(pat)
+            if not left:
+                break
+            for p in left:
+                subprocess.run(["kill", p], capture_output=True)
+            time.sleep(2)
     print("[down] worker + Console stopped")
     from hc_fraud_local import cde_api
     for s in cde_api.call("GET", "/sessions", params={"limit": 100})["sessions"]:
